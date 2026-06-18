@@ -23,6 +23,8 @@ export interface ExportFilters {
   country?: string
   departmentId?: string
   categoryId?: string
+  createdFrom?: string // ISO date — products created on/after this date
+  createdTo?: string // ISO date — products created on/before this date
 }
 
 export interface ExportOptions {
@@ -40,7 +42,7 @@ export interface ExportProgress {
 const SIZE_PX: Record<ThumbnailSize, number> = {
   small: 80,
   medium: 120,
-  large: 200,
+  large: 180,
 }
 
 // Row height in points (Excel uses points; 1px ≈ 0.75pt).
@@ -50,6 +52,12 @@ function pxToRowHeight(px: number): number {
 // Column width in "characters" (Excel default font ~7px per char).
 function pxToColWidth(px: number): number {
   return Math.max(10, Math.round(px / 7))
+}
+// Dedicated Photo column width per the export spec (80→15, 120→20, 180→30).
+const PHOTO_COL_WIDTH: Record<ThumbnailSize, number> = {
+  small: 15,
+  medium: 20,
+  large: 30,
 }
 
 // ---------------------------------------------------------------------------
@@ -81,6 +89,8 @@ export async function loadProductsForExport(
   if (filters.country) (where.AND as unknown[]).push({ madeIn: filters.country })
   if (filters.departmentId) (where.AND as unknown[]).push({ departmentId: filters.departmentId })
   if (filters.categoryId) (where.AND as unknown[]).push({ categoryId: filters.categoryId })
+  if (filters.createdFrom) (where.AND as unknown[]).push({ createdAt: { gte: new Date(filters.createdFrom) } })
+  if (filters.createdTo) (where.AND as unknown[]).push({ createdAt: { lte: new Date(filters.createdTo) } })
   if (filters.ids?.length) (where.AND as unknown[]).push({ id: { in: filters.ids } })
 
   return db.product.findMany({
@@ -301,7 +311,7 @@ export async function buildCatalogWorkbook(
   ws.getRow(1).values = CATALOG_HEADERS
   styleHeaderRow(ws, CATALOG_HEADERS.length)
   const px = SIZE_PX[options.thumbnailSize]
-  setColWidths(ws, [pxToColWidth(px), 32, 14, 16, 13, 9])
+  setColWidths(ws, [PHOTO_COL_WIDTH[options.thumbnailSize], 32, 14, 16, 13, 9])
   applySheetFeatures(ws, CATALOG_HEADERS.length)
 
   const rowHeight = pxToRowHeight(px + 6)
@@ -353,19 +363,26 @@ export async function buildCatalogWorkbook(
 // ---------------------------------------------------------------------------
 
 const FULL_HEADERS = [
-  'Main Image',
+  'Photo',
   'Product Name',
   'Product Overview',
   'Short Description',
+  'ND Number',
+  'Barcode',
+  'Item Code',
+  'Department',
+  'Category',
+  'Color',
+  'Material',
+  'Length',
+  'Width',
+  'Height',
+  'Made In',
+  'Price (KWD)',
+  'Stock',
   'Key Features',
   'Specifications',
   'Applications',
-  'Colors',
-  'Materials',
-  'ND Number',
-  'Barcode',
-  'Price (KWD)',
-  'Stock',
 ]
 
 export async function buildFullCatalogWorkbook(
@@ -378,25 +395,33 @@ export async function buildFullCatalogWorkbook(
   wb.created = new Date()
 
   const px = SIZE_PX[options.thumbnailSize]
+  const photoWidth = PHOTO_COL_WIDTH[options.thumbnailSize]
 
   // ---- Sheet 1: Products ----
   const ws = wb.addWorksheet('Products')
   ws.getRow(1).values = FULL_HEADERS
   styleHeaderRow(ws, FULL_HEADERS.length)
   setColWidths(ws, [
-    pxToColWidth(px), // image
-    28, // name
-    40, // overview
-    30, // short
-    34, // features
-    34, // specs
-    26, // apps
-    20, // colors
-    22, // materials
-    14, // nd
-    16, // barcode
-    13, // price
-    9, // stock
+    photoWidth, // Photo (A)
+    28, // Product Name
+    40, // Product Overview
+    30, // Short Description
+    14, // ND Number
+    16, // Barcode
+    16, // Item Code
+    20, // Department
+    22, // Category
+    20, // Color
+    22, // Material
+    9, // Length
+    9, // Width
+    9, // Height
+    14, // Made In
+    13, // Price
+    9, // Stock
+    34, // Key Features
+    34, // Specifications
+    26, // Applications
   ])
   applySheetFeatures(ws, FULL_HEADERS.length)
 
@@ -408,21 +433,28 @@ export async function buildFullCatalogWorkbook(
     const excelRow = i + 2
     const row = ws.getRow(excelRow)
     row.values = [
-      '', // image placeholder
+      '', // Photo placeholder (image embedded below)
       p.productName,
       p.productOverview ?? '',
       p.shortDescription ?? '',
+      p.ndNumber ?? '',
+      p.barcode ?? '',
+      p.itemCode ?? '',
+      p.department?.name ?? '',
+      p.category?.name ?? '',
+      colorsLines(p),
+      materialsLines(p),
+      p.length ?? '',
+      p.width ?? '',
+      p.height ?? '',
+      p.madeIn ?? '',
+      p.price !== null ? Number(p.price.toFixed(3)) : '',
+      p.totalWarehouses,
       featuresLines(p),
       specsLines(p),
       appsLines(p),
-      colorsLines(p),
-      materialsLines(p),
-      p.ndNumber ?? '',
-      p.barcode ?? '',
-      p.price !== null ? Number(p.price.toFixed(3)) : '',
-      p.totalWarehouses,
     ]
-    row.getCell(12).numFmt = '0.000'
+    row.getCell(16).numFmt = '0.000' // Price column
     // Wrap text for long fields, top-aligned.
     for (let c = 2; c <= FULL_HEADERS.length; c++) {
       const cell = row.getCell(c)
@@ -442,7 +474,7 @@ export async function buildFullCatalogWorkbook(
     )
     row.height = Math.max(pxToRowHeight(px + 6), longest * 16 + 6)
 
-    // Embed image(s).
+    // Embed image(s) into the Photo column (column A).
     if (imageColCount > 0) {
       const imgs = imagesForProduct(p, options.imageMode)
       for (let k = 0; k < Math.min(imgs.length, imageColCount); k++) {
@@ -519,7 +551,7 @@ export async function buildAdvancedCatalogWorkbook(
   styleHeaderRow(ws, ADVANCED_HEADERS.length, { fill: 'FF0F766E', fontColor: 'FFFFFFFF' })
   const px = SIZE_PX[options.thumbnailSize]
   setColWidths(ws, [
-    pxToColWidth(px), // photo
+    PHOTO_COL_WIDTH[options.thumbnailSize], // photo
     30, // name
     36, // arabic
     14, // nd
@@ -620,6 +652,81 @@ function buildChildSheet(
       }
       r++
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Export preview — estimate product count, file size and time without
+// generating the file.  Used by the Export Center to show a preview card
+// before the operator commits to a (potentially large) image export.
+// ---------------------------------------------------------------------------
+
+export interface ExportPreview {
+  productCount: number
+  imageCount: number
+  imagesIncluded: boolean
+  thumbnailSize: ThumbnailSize
+  thumbnailPx: number
+  estimatedFileSizeBytes: number
+  estimatedFileSizeLabel: string
+  estimatedSeconds: number
+  estimatedTimeLabel: string
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+}
+
+function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${Math.ceil(seconds)} sec`
+  const m = Math.floor(seconds / 60)
+  const s = Math.ceil(seconds % 60)
+  return `${m} min ${s} sec`
+}
+
+export async function previewExport(options: ExportOptions): Promise<ExportPreview> {
+  const products = await loadProductsForExport(options.filters)
+  const productCount = products.length
+  const px = SIZE_PX[options.thumbnailSize]
+
+  // Count images that would be embedded.
+  let imageCount = 0
+  if (options.mode !== 'standard' && options.imageMode !== 'none') {
+    for (const p of products) {
+      const imgs = imagesForProduct(p, options.imageMode)
+      const limit = options.imageMode === 'all' ? imgs.length : options.imageMode === 'first3' ? Math.min(imgs.length, 3) : imgs.length ? 1 : 0
+      imageCount += limit
+    }
+  }
+  const imagesIncluded = imageCount > 0
+
+  // Rough size model:
+  //  - base data row ≈ 600 bytes
+  //  - JPEG thumbnail: small≈3KB, medium≈5KB, large≈8KB (after sharp q80)
+  //  - xlsx zip overhead ≈ 1.35x
+  const thumbBytes = options.thumbnailSize === 'small' ? 3000 : options.thumbnailSize === 'medium' ? 5000 : 8000
+  const rawDataBytes = productCount * 600
+  const imageBytes = imageCount * thumbBytes
+  const estimatedFileSizeBytes = Math.round((rawDataBytes + imageBytes) * 1.35)
+
+  // Time model: ~50 products/sec for data-only, ~15 products/sec with images
+  // (sharp thumbnail generation is the bottleneck).
+  const throughput = imagesIncluded ? 15 : 50
+  const estimatedSeconds = productCount > 0 ? productCount / throughput : 0
+
+  return {
+    productCount,
+    imageCount,
+    imagesIncluded,
+    thumbnailSize: options.thumbnailSize,
+    thumbnailPx: px,
+    estimatedFileSizeBytes,
+    estimatedFileSizeLabel: formatBytes(estimatedFileSizeBytes),
+    estimatedSeconds,
+    estimatedTimeLabel: formatDuration(estimatedSeconds),
   }
 }
 

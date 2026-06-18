@@ -35,6 +35,8 @@ export async function createExportForMode(
     country: typeof body.country === 'string' && body.country ? body.country : undefined,
     departmentId: typeof body.departmentId === 'string' && body.departmentId ? body.departmentId : undefined,
     categoryId: typeof body.categoryId === 'string' && body.categoryId ? body.categoryId : undefined,
+    createdFrom: typeof body.createdFrom === 'string' && body.createdFrom ? body.createdFrom : undefined,
+    createdTo: typeof body.createdTo === 'string' && body.createdTo ? body.createdTo : undefined,
   }
 
   // Standard mode never embeds images, so force imageMode=none for it to

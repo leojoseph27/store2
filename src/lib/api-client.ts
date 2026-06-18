@@ -220,12 +220,38 @@ export const api = {
       country?: string
       departmentId?: string
       categoryId?: string
+      createdFrom?: string
+      createdTo?: string
     },
   ): Promise<ExportJobView> {
     return fetch(`/api/exports/${mode}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
+    }).then(handle)
+  },
+  previewExport(
+    mode: ExportMode,
+    params: {
+      imageMode?: ImageMode
+      thumbnailSize?: ThumbnailSize
+      search?: string
+      ids?: string[]
+      inStockOnly?: boolean
+      outOfStockOnly?: boolean
+      minPrice?: number
+      maxPrice?: number
+      country?: string
+      departmentId?: string
+      categoryId?: string
+      createdFrom?: string
+      createdTo?: string
+    },
+  ): Promise<ExportPreview> {
+    return fetch('/api/exports/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode, ...params }),
     }).then(handle)
   },
   getExportJob(id: string): Promise<ExportJobView> {
@@ -260,4 +286,16 @@ export interface ExportJobView {
   }
   createdAt: string
   completedAt: string | null
+}
+
+export interface ExportPreview {
+  productCount: number
+  imageCount: number
+  imagesIncluded: boolean
+  thumbnailSize: ThumbnailSize
+  thumbnailPx: number
+  estimatedFileSizeBytes: number
+  estimatedFileSizeLabel: string
+  estimatedSeconds: number
+  estimatedTimeLabel: string
 }

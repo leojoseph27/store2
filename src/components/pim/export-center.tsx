@@ -21,6 +21,7 @@ import {
   ApiError,
   type ExportJobView,
   type ExportMode,
+  type ExportPreview,
   type ImageMode,
   type ThumbnailSize,
 } from '@/lib/api-client'
@@ -101,7 +102,7 @@ const IMAGE_MODES: { id: ImageMode; label: string }[] = [
 const THUMB_SIZES: { id: ThumbnailSize; label: string; px: number }[] = [
   { id: 'small', label: 'Small', px: 80 },
   { id: 'medium', label: 'Medium', px: 120 },
-  { id: 'large', label: 'Large', px: 200 },
+  { id: 'large', label: 'Large', px: 180 },
 ]
 
 interface FilterState {
@@ -113,6 +114,8 @@ interface FilterState {
   country: string
   departmentId: string
   categoryId: string
+  createdFrom: string
+  createdTo: string
 }
 
 const EMPTY_FILTERS: FilterState = {
@@ -124,6 +127,8 @@ const EMPTY_FILTERS: FilterState = {
   country: '',
   departmentId: '',
   categoryId: '',
+  createdFrom: '',
+  createdTo: '',
 }
 
 export function ExportCenter() {
@@ -134,6 +139,8 @@ export function ExportCenter() {
   const [jobs, setJobs] = useState<ExportJobView[]>([])
   const [loadingJobs, setLoadingJobs] = useState(true)
   const [creating, setCreating] = useState(false)
+  const [preview, setPreview] = useState<ExportPreview | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const fetchJobs = useCallback(async () => {
@@ -169,21 +176,37 @@ export function ExportCenter() {
   const selectedMode = MODES.find((m) => m.id === mode)!
   const effectiveImageMode: ImageMode = mode === 'standard' ? 'none' : imageMode
 
+  const buildParams = () => ({
+    imageMode: effectiveImageMode,
+    thumbnailSize: thumbSize,
+    search: filters.search || undefined,
+    inStockOnly: filters.inStockOnly,
+    outOfStockOnly: filters.outOfStockOnly,
+    minPrice: filters.minPrice ? Number(filters.minPrice) : undefined,
+    maxPrice: filters.maxPrice ? Number(filters.maxPrice) : undefined,
+    country: filters.country || undefined,
+    departmentId: filters.departmentId || undefined,
+    categoryId: filters.categoryId || undefined,
+    createdFrom: filters.createdFrom || undefined,
+    createdTo: filters.createdTo || undefined,
+  })
+
+  const handlePreview = async () => {
+    setPreviewLoading(true)
+    try {
+      const p = await api.previewExport(mode, buildParams())
+      setPreview(p)
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'Failed to preview')
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
   const handleCreate = async () => {
     setCreating(true)
     try {
-      await api.createExport(mode, {
-        imageMode: effectiveImageMode,
-        thumbnailSize: thumbSize,
-        search: filters.search || undefined,
-        inStockOnly: filters.inStockOnly,
-        outOfStockOnly: filters.outOfStockOnly,
-        minPrice: filters.minPrice ? Number(filters.minPrice) : undefined,
-        maxPrice: filters.maxPrice ? Number(filters.maxPrice) : undefined,
-        country: filters.country || undefined,
-        departmentId: filters.departmentId || undefined,
-        categoryId: filters.categoryId || undefined,
-      })
+      await api.createExport(mode, buildParams())
       toast.success('Export started — progress will update below.')
       await fetchJobs()
     } catch (e) {
@@ -359,6 +382,26 @@ export function ExportCenter() {
                 </div>
               </div>
               <DeptCategoryRow filters={filters} setFilters={setFilters} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label className="text-xs">Created from</Label>
+                  <Input
+                    type="date"
+                    className="mt-1.5"
+                    value={filters.createdFrom}
+                    onChange={(e) => setFilters((f) => ({ ...f, createdFrom: e.target.value }))}
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Created to</Label>
+                  <Input
+                    type="date"
+                    className="mt-1.5"
+                    value={filters.createdTo}
+                    onChange={(e) => setFilters((f) => ({ ...f, createdTo: e.target.value }))}
+                  />
+                </div>
+              </div>
               <div className="flex flex-wrap gap-4">
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
                   <Checkbox
@@ -407,7 +450,27 @@ export function ExportCenter() {
               )}
               <Row label="Filters" value={describeFilters(filters)} />
               <Button
-                className="mt-2 w-full gap-1.5"
+                variant="outline"
+                className="w-full gap-1.5"
+                onClick={handlePreview}
+                disabled={previewLoading}
+              >
+                {previewLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
+                {previewLoading ? 'Estimating…' : 'Preview estimate'}
+              </Button>
+              {preview && (
+                <div className="space-y-2 rounded-md border bg-muted/30 p-3">
+                  <Row label="Products selected" value={preview.productCount.toLocaleString()} />
+                  <Row label="Images included" value={preview.imagesIncluded ? `Yes (${preview.imageCount})` : 'No'} />
+                  {preview.imagesIncluded && (
+                    <Row label="Thumbnail" value={`${preview.thumbnailPx}×${preview.thumbnailPx}px`} />
+                  )}
+                  <Row label="Est. file size" value={preview.estimatedFileSizeLabel} />
+                  <Row label="Est. time" value={preview.estimatedTimeLabel} />
+                </div>
+              )}
+              <Button
+                className="w-full gap-1.5"
                 onClick={handleCreate}
                 disabled={creating}
               >

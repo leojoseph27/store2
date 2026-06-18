@@ -168,3 +168,32 @@ Work Log:
 
 Stage Summary:
 - Full Department → Category hierarchy system implemented and verified. Database-driven (unlimited departments without code changes). Mandatory on product create/edit. Cascading category filtering. Bulk move with validation. Import validates dept/cat combos and rejects mismatches. Export supports dept/cat filters + columns. Dashboard shows per-department + per-category inventory segregation with stock value analytics. Admin pages for Departments and Categories CRUD. All verified end-to-end via API tests + Agent Browser.
+
+---
+Task ID: rev5
+Agent: main
+Task: Extend Excel Export Engine with optional embedded images, exact Full Catalog columns, date range filters, and export preview
+
+Work Log:
+- export-engine.ts:
+  - Changed Large thumbnail from 200px → 180px (small=80, medium=120, large=180 per spec).
+  - Added PHOTO_COL_WIDTH constant (small→15, medium→20, large→30) for the Photo column width per spec. Applied to catalog, full-catalog, and advanced builders.
+  - Rebuilt FULL_HEADERS to the exact 20-column spec: Photo, Product Name, Product Overview, Short Description, ND Number, Barcode, Item Code, Department, Category, Color, Material, Length, Width, Height, Made In, Price (KWD), Stock, Key Features, Specifications, Applications. Updated row builder to populate all columns with multi-value line breaks for features/specs/apps/colors/materials. Price numFmt on column 16.
+  - Added createdFrom/createdTo to ExportFilters + loadProductsForExport (createdAt gte/lte).
+  - Added previewExport() function + ExportPreview interface: counts products + images, estimates file size (data rows × 600B + images × thumbnail-bytes × 1.35 zip overhead) and time (15 prod/sec with images, 50 without). Returns formatted labels.
+- API: POST /api/exports/preview route (validates mode/imageMode/thumbnailSize/filters, calls previewExport). Updated _shared.ts to accept createdFrom/createdTo.
+- api-client.ts: added ExportPreview type, previewExport() method, createdFrom/createdTo params to createExport + previewExport.
+- export-center.tsx:
+  - Updated THUMB_SIZES large to 180px.
+  - Added createdFrom/createdTo to FilterState + EMPTY_FILTERS.
+  - Added date range inputs (Created from / Created to) in the filters card.
+  - Added preview state + handlePreview function. Added "Preview estimate" button + preview result card in the Summary sidebar showing Products selected, Images included (Yes/No + count), Thumbnail size, Est. file size, Est. time.
+  - Refactored buildParams() helper shared by preview + create.
+- Verification (curl + Agent Browser):
+  - Preview endpoint: full-catalog/primary/medium → 12 products, 4 images, 35.9 KB, 1 sec. standard/none/small → 12 products, 0 images, 9.5 KB, 1 sec.
+  - Full-catalog export: Photo column is Column A (first), 4 embedded JPEGs, exact 20-column order matches spec (verified all 20 headers in order: Photo, Product Name, Product Overview, Short Description, ND Number, Barcode, Item Code, Department, Category, Color, Material, Length, Width, Height, Made In, Price (KWD), Stock, Key Features, Specifications, Applications).
+  - Export Center UI: date range inputs present, Preview estimate button present, Large thumbnail shows 180px, preview card shows all required values — confirmed via VLM.
+- Lint clean. dev.log shows all 200 responses, no errors.
+
+Stage Summary:
+- Export engine extended per spec. Photo column always first (Column A) with embedded images. Three export types (Standard/Catalog/Full Catalog) + 4 image modes (No Images default-off, Primary default, First 3, All). Thumbnails 80/120/180px with white bg + aspect preserved + centered. Photo column widths 15/20/30. Row heights auto-sized. Full Catalog has exact 20-column spec order with multi-value line breaks. Date range filter added. Export preview shows product count + image count + est. file size + est. time before generating. All verified end-to-end.
