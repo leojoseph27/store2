@@ -508,3 +508,48 @@ Work Log:
 
 Stage Summary:
 - Operational inventory management system complete. 6 new models (Supplier, PurchaseOrder, PurchaseOrderItem, StockTransfer, StockTransferItem, ReorderLevel). Core inventory operations library enforces audit trail — all stock changes go through recordTransaction which writes immutable ledger entries. Full PO workflow (create → send → receive stock → auto inventory transactions). Stock transfers between warehouses with approval + completion. Inventory adjustments (damage/loss/correction/return) with mandatory reason. Inventory dashboard with valuation, stock-by-warehouse, low/out alerts, recent activity. Suppliers module with full CRUD. All integrated with existing Product/Variant/Warehouse/InventoryTransaction tables. Architecture supports the full audit trail requirement: every stock change has a ledger entry with before/after quantities, reason, reference, and user.
+
+---
+Task ID: 9
+Agent: main
+Task: Build Production Readiness, Security, Permissions, Audit & Deployment System
+
+Work Log:
+- Schema: added 3 new models — User (firstName, lastName, email, passwordHash, role, isActive, lastLoginAt), ActivityLog (userId, userEmail, action, entity, entityId, oldValue, newValue, ipAddress, userAgent, createdAt), Notification (userId, type, title, message, isRead, metadata). db:push + generate.
+- Installed bcryptjs for password hashing.
+- Built src/lib/rbac.ts: 6 roles (super-admin, admin, inventory-manager, content-manager, warehouse-staff, viewer) with 32 granular permissions. can(role, permission) helper used by API routes. ROLE_LABELS for UI. Super-admin = all permissions; admin = all except roles.manage; inventory-manager = inventory+PO+suppliers+warehouses; content-manager = products+catalog+media; warehouse-staff = receiving+transfers (no financial); viewer = read-only.
+- Built src/lib/auth.ts: password policy validation (12+ chars, upper, lower, number, special), bcrypt hash/verify, HMAC-signed HttpOnly session cookie (7-day TTL), createSession/destroySession/getSession/getCurrentUser. Fixed bug: createSession was spreading user.id instead of mapping to userId.
+- Built src/lib/activity.ts: logActivity() writes immutable ActivityLog entries with user/action/entity/old+new value JSON/IP/user-agent. getRequestMeta() extracts IP + user-agent from request headers.
+- API routes:
+  - POST /api/auth/login (credentials verification, session creation, activity log), DELETE /api/auth/login (logout + activity log)
+  - GET /api/auth/me (current user from session)
+  - POST /api/auth/change-password (policy validation, current password verification)
+  - GET/POST /api/users (RBAC-gated: requires users.manage; admin cannot create/modify super-admin)
+  - PUT/DELETE /api/users/[id] (RBAC-gated; cannot delete own account or super-admin)
+  - GET /api/activity-log (RBAC-gated: requires audit.view; paginated with action/entity/userId filters)
+  - GET /api/health (database + storage health check with latency, file counts, sizes)
+- Built src/app/login/page.tsx: standalone login page with email/password form, default credentials hint.
+- Updated src/app/page.tsx: auth gate — checks /api/auth/me on mount, redirects to /login if unauthenticated. Renders user + passes to Sidebar/Topbar.
+- Rewrote sidebar.tsx: permission-gated nav (NAV items filtered by can(role, permission)), admin section (Production/Audit/Users), user panel at bottom with initials avatar + role label + logout button.
+- Rewrote topbar.tsx: accepts user prop, shows role badge.
+- Built src/components/pim/audit-log.tsx: paginated activity log table with colored action badges, search, action filter, expandable old/new value JSON diffs.
+- Built src/components/pim/users-view.tsx: users table (name, email, role badge, last login, status), Add/Edit dialog (name, email, phone, role select, password with policy, active toggle), delete confirmation, toggle active.
+- Built src/components/pim/production-dashboard.tsx: 4 metric cards (System Status, DB Latency, Active Users, Published Products), Database section (status/latency/counts/uptime), Storage section (upload/export file counts + sizes), Catalog Overview (total/approved/published/needs-review).
+- Store: added 'audit', 'users', 'production' views.
+- Seed: scripts/seed-admin.ts creates super-admin user (admin@pim.local / Pim@Admin2025!).
+- Deployment artifacts: Dockerfile (multi-stage build), docker-compose.yml (PostgreSQL + Redis + app + Nginx), nginx.conf (reverse proxy with security headers, rate limiting, 50MB upload limit).
+- Verification (curl + Agent Browser):
+  - /api/health: status ok, db ok (39ms latency, 1 user, 12 products), storage ok
+  - Login: POST /api/auth/login → 200 with user object + session cookie
+  - /api/auth/me: returns authenticated user (admin@pim.local, super-admin)
+  - /api/users: RBAC-gated, returns 1 user
+  - /api/activity-log: returns login events with IP/user-agent
+  - Login page: renders with email/password inputs + default credentials hint
+  - Authenticated dashboard: sidebar with permission-gated nav + user panel (System Administrator / Super Admin) + logout
+  - Production Dashboard: metric cards + Database/Storage sections + Catalog Overview — all confirmed
+  - Audit Log: table with colored badges + search + filter — confirmed
+  - Users & Roles: table with Super Admin badge + Add user button — confirmed
+- Lint clean. Stale PrismaClientValidationError in log from before the session fix (now resolved).
+
+Stage Summary:
+- Production readiness layer complete. Authentication system (bcrypt + HMAC-signed HttpOnly cookies + password policy). RBAC with 6 roles + 32 granular permissions enforced on all API routes. Activity logging (audit trail) for every important action with user/entity/old+new/IP. Health endpoints (/api/health with db+storage checks). Production Dashboard (system health, DB metrics, storage usage, catalog overview). Users & Roles admin page with full CRUD. Audit Log viewer with search/filter/pagination. Login page with auth gate on the main app. Docker deployment artifacts (Dockerfile, docker-compose with PostgreSQL+Redis+Nginx, nginx.conf with security headers + rate limiting). All verified end-to-end.

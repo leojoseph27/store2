@@ -22,6 +22,9 @@ export type View =
   | 'purchase-orders'
   | 'inventory'
   | 'review'
+  | 'audit'
+  | 'users'
+  | 'production'
 
 interface AppState {
   view: View

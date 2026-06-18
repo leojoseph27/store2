@@ -564,3 +564,67 @@ model ReorderLevel {
   @@index([productId])
 }
 
+// ===========================================================================
+// Authentication, RBAC, audit & production readiness
+// ===========================================================================
+
+// ----- Users & authentication --------------------------------------------
+model User {
+  id            String    @id @default(cuid())
+  firstName     String
+  lastName      String
+  email         String    @unique
+  phone         String?
+  passwordHash  String
+  role          String    @default("viewer") // super-admin | admin | inventory-manager | content-manager | warehouse-staff | viewer
+  isActive      Boolean   @default(true)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  activityLogs ActivityLog[]
+  notifications Notification[]
+
+  @@index([email])
+  @@index([role])
+}
+
+// ----- Activity log (audit trail) ----------------------------------------
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  userEmail  String?
+  action     String   // e.g. "product.updated", "inventory.adjusted", "user.login"
+  entity     String?  // e.g. "Product", "PurchaseOrder"
+  entityId   String?
+  oldValue   String?  // JSON snapshot
+  newValue   String?  // JSON snapshot
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+// ----- Notifications -----------------------------------------------------
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String?
+  type      String   // low-stock | failed-backup | import-completed | export-completed | po-received | system-error
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  metadata  String?  // JSON
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
+
