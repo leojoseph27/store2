@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react'
 import {
   Package,
   Warehouse,
-  DollarSign,
   AlertTriangle,
   ImageIcon,
   Clock,
@@ -17,7 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useApp } from '@/lib/store'
-import { formatNumber, formatPrice, formatRelative } from '@/lib/format'
+import { formatNumber, formatRelative } from '@/lib/format'
 
 interface StatDef {
   key: keyof ProductStats
@@ -41,13 +40,6 @@ const STATS: StatDef[] = [
     icon: Warehouse,
     format: (v) => formatNumber(v as number),
     accent: 'bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-400',
-  },
-  {
-    key: 'avgPrice',
-    label: 'Average Price',
-    icon: DollarSign,
-    format: (v) => formatPrice(v as number),
-    accent: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400',
   },
   {
     key: 'lowStock',
@@ -93,7 +85,7 @@ export function DashboardView() {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-4">
         {STATS.map((s) => {
           const Icon = s.icon
           return (
