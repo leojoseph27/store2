@@ -123,3 +123,48 @@ Work Log:
 
 Stage Summary:
 - Enterprise export engine complete. Standalone .xlsx files with physically embedded images (no external links, viewable offline / via email / WhatsApp / Drive). 3 export modes + visual catalog, 4 image modes, 3 thumbnail sizes, 5 sheets in full mode, background processing with progress tracking, export history with re-download. Final state: 6 completed export jobs in history, all downloadable.
+
+---
+Task ID: rev4
+Agent: main
+Task: Add Department → Category hierarchy management system
+
+Work Log:
+- Schema: added Department (id, name, slug, description, isActive, sortOrder) and Category (id, departmentId, name, slug, description, image, isActive, sortOrder) models. Added departmentId/categoryId to Product (optional, SetNull on delete). db:push + generate. Fixed optional-relation validation error (Department? / Category?).
+- Created src/lib/slug.ts (slugify + uniqueSlug). Created scripts/seed-hierarchy.ts seeding 3 departments (Houseware, Supermarket Equipment, Warehouse Equipment) + 11 categories per spec, and assigning all existing products to Houseware > Kitchenware. Seeded successfully.
+- Updated types.ts: added Department, Category, DepartmentInput, CategoryInput interfaces; added departmentId/categoryId + department/category to Product; added departmentId/categoryId + outOfStockOnly to ProductListParams; expanded ProductStats with per-department + per-category analytics (productCount, totalStock, categoryCount, lowStock, missingImages, missingContent, and per-category stockValue/avgPrice/lastUpdated); added missingContent to top-level stats.
+- Updated product-include.ts to include department + category in every product query.
+- API routes:
+  - products/route.ts GET: added departmentId, categoryId, outOfStockOnly filters. POST: set departmentId/categoryId on create.
+  - products/[id]/route.ts PUT: set departmentId/categoryId on update.
+  - products/bulk/route.ts: added 'move' action (bulk reassign dept+cat, validates category belongs to department, 422 on mismatch).
+  - products/stats/route.ts: rewrote to compute per-department + per-category analytics (productCount, totalStock, lowStock, missingImages, missingContent, stockValue, avgPrice, lastUpdated).
+  - departments/route.ts: GET (with counts) + POST (slug auto-generated).
+  - departments/[id]/route.ts: GET (by id or slug, includes categories), PUT (rename/slug/toggle), DELETE (cascade).
+  - departments/[id]/stats/route.ts: per-department dashboard counters.
+  - categories/route.ts: GET (optional departmentId filter) + POST.
+  - categories/[id]/route.ts: GET, PUT (edit + move to different department with re-slug), DELETE.
+- excel.ts: added 'department' + 'category' to TARGET_FIELDS, labels, HEADER_ALIASES. rowToProductInput now accepts a hierarchy resolver and validates dept exists + category belongs to dept (rejects invalid combos). Added departmentId/categoryId to returned input.
+- import/excel/route.ts: preloads full dept→category hierarchy into a Map for O(1) resolution, passes hierarchy resolver to rowToProductInput, sets departmentId/categoryId in batch create. Verified: invalid combos (Houseware > Heavy Duty Racking) and unknown depts (Electronics) are rejected with clear error messages.
+- export-engine.ts: added departmentId/categoryId to ExportFilters + loadProductsForExport. Standard export now includes Department + Category columns.
+- exports/_shared.ts: accepts + validates departmentId/categoryId in filter body.
+- api-client.ts: added Department/Category/DepartmentInput/CategoryInput imports; listProducts passes departmentId/categoryId/outOfStockOnly; added listDepartments/getDepartment/createDepartment/updateDepartment/deleteDepartment, listCategories/createCategory/updateCategory/deleteCategory, bulkMove; createExport accepts departmentId/categoryId.
+- store.ts: added 'departments' and 'categories' views; added departmentId/categoryId to listQuery defaults.
+- Sidebar: added Departments (FolderTree) and Categories (Tags) nav items. Topbar: added titles for both views. page.tsx: renders DepartmentsView + CategoriesView.
+- Built departments-view.tsx: list with category/product counts, Add/Edit/Delete/toggle-active, DepartmentDialog (name, description, active switch), view-products shortcut.
+- Built categories-view.tsx: grid of category cards with image thumbnail, department filter dropdown, Add/Edit/Delete/toggle, CategoryDialog (department select, name, description, image upload via /api/upload/image, active switch, move-department support).
+- product-editor.tsx: added departmentId/categoryId to FormValues/EMPTY/toFormValues/toInput; added cascading Department → Category Select dropdowns at top of General Information (mandatory, category disabled until dept selected, category resets when dept changes); onSubmit validates both required; Field helper extended with `required` prop (red asterisk).
+- products-view.tsx: added Dept/Cat column to table; added DeptCategoryFilter (cascading dropdowns in toolbar); added Move button + BulkMoveDialog for bulk reassignment. Fixed duplicate Label import.
+- dashboard-view.tsx: added Missing Content stat card (5 cards now); added "Inventory by Department → Category" section with expandable DepartmentBlock showing per-category cards (product count, stock, stock value, avg price, last updated); clicking a dept/cat navigates to filtered products list.
+- export-center.tsx: added departmentId/categoryId to FilterState + createExport call + describeFilters; added DeptCategoryRow cascading filter in the filters card.
+- Verification (curl + Agent Browser):
+  - API: 3 depts, 11 cats, 12 products assigned. Stats returns per-department analytics. Bulk move works (Espresso → Supermarket > Trolleys verified). Invalid dept/cat combo returns 422.
+  - Import: 3-row test file → 1 imported (Houseware > Cleaning Tools), 2 rejected with "Category not found in department" and "Department not found" errors.
+  - Dashboard: 5 stat cards + Inventory by Department → Category section with Houseware/Supermarket/Warehouse blocks confirmed via VLM.
+  - Departments page: 3 departments with counts + Add/Edit/Delete/toggle confirmed.
+  - Product editor: Department + Category cascading dropdowns at top with mandatory asterisks, showing selected dept/cat confirmed.
+  - Products list: Dept/Cat column + All departments/All categories filter dropdowns confirmed.
+- Lint clean (after auto-fixing unused eslint-disable directives). Re-seeded to clean 12-product state.
+
+Stage Summary:
+- Full Department → Category hierarchy system implemented and verified. Database-driven (unlimited departments without code changes). Mandatory on product create/edit. Cascading category filtering. Bulk move with validation. Import validates dept/cat combos and rejects mismatches. Export supports dept/cat filters + columns. Dashboard shows per-department + per-category inventory segregation with stock value analytics. Admin pages for Departments and Categories CRUD. All verified end-to-end via API tests + Agent Browser.

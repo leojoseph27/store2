@@ -2,6 +2,10 @@
 // parsing, error handling and query-string building so views stay lean.
 
 import type {
+  Category,
+  CategoryInput,
+  Department,
+  DepartmentInput,
   ImportPreviewResponse,
   ImportResultResponse,
   Product,
@@ -57,6 +61,9 @@ export const api = {
       minPrice: params.minPrice,
       maxPrice: params.maxPrice,
       inStockOnly: params.inStockOnly,
+      outOfStockOnly: params.outOfStockOnly,
+      departmentId: params.departmentId,
+      categoryId: params.categoryId,
       ids: params.ids?.join(','),
     })}`).then(handle)
   },
@@ -87,8 +94,64 @@ export const api = {
       body: JSON.stringify({ action: 'delete', ids }),
     }).then(handle)
   },
+  bulkMove(ids: string[], departmentId: string, categoryId: string): Promise<{ moved: number }> {
+    return fetch('/api/products/bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'move', ids, departmentId, categoryId }),
+    }).then(handle)
+  },
   stats(): Promise<ProductStats> {
     return fetch('/api/products/stats').then(handle)
+  },
+
+  // ----- departments & categories -----
+  listDepartments(withInactive = false): Promise<{ data: Department[] }> {
+    return fetch(`/api/departments${withInactive ? '?withInactive=true' : ''}`).then(handle)
+  },
+  getDepartment(id: string): Promise<Department & { categories: Category[] }> {
+    return fetch(`/api/departments/${id}`).then(handle)
+  },
+  createDepartment(input: DepartmentInput): Promise<Department> {
+    return fetch('/api/departments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  updateDepartment(id: string, input: Partial<DepartmentInput>): Promise<Department> {
+    return fetch(`/api/departments/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  deleteDepartment(id: string): Promise<{ success: boolean }> {
+    return fetch(`/api/departments/${id}`, { method: 'DELETE' }).then(handle)
+  },
+  listCategories(departmentId?: string, withInactive = false): Promise<{ data: Category[] }> {
+    const sp = new URLSearchParams()
+    if (departmentId) sp.set('departmentId', departmentId)
+    if (withInactive) sp.set('withInactive', 'true')
+    const s = sp.toString()
+    return fetch(`/api/categories${s ? `?${s}` : ''}`).then(handle)
+  },
+  createCategory(input: CategoryInput): Promise<Category> {
+    return fetch('/api/categories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  updateCategory(id: string, input: Partial<CategoryInput>): Promise<Category> {
+    return fetch(`/api/categories/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  deleteCategory(id: string): Promise<{ success: boolean }> {
+    return fetch(`/api/categories/${id}`, { method: 'DELETE' }).then(handle)
   },
 
   // ----- excel -----
@@ -155,6 +218,8 @@ export const api = {
       minPrice?: number
       maxPrice?: number
       country?: string
+      departmentId?: string
+      categoryId?: string
     },
   ): Promise<ExportJobView> {
     return fetch(`/api/exports/${mode}`, {

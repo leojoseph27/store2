@@ -16,6 +16,39 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Department {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  slug        String     @unique
+  description String?
+  isActive    Boolean    @default(true)
+  sortOrder   Int        @default(0)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  categories Category[]
+  products   Product[]
+}
+
+model Category {
+  id           String   @id @default(cuid())
+  departmentId String
+  name         String
+  slug         String
+  description  String?
+  image        String?
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  products   Product[]
+
+  @@unique([departmentId, slug])
+  @@index([departmentId])
+}
+
 model Product {
   id                        String   @id @default(cuid())
   sr                        Int?     @unique
@@ -40,9 +73,14 @@ model Product {
   totalWarehouses           Int      @default(0)
   // Keep a denormalized primary image url for fast list rendering.
   primaryImageUrl           String?
+  // Mandatory hierarchy: every product belongs to one department + category.
+  departmentId              String?
+  categoryId                String?
   createdAt                 DateTime @default(now())
   updatedAt                 DateTime @updatedAt
 
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  category   Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   features        ProductFeature[]
   specifications  ProductSpecification[]
   applications    ProductApplication[]
@@ -55,6 +93,8 @@ model Product {
   @@index([ndNumber])
   @@index([barcode])
   @@index([itemCode])
+  @@index([departmentId])
+  @@index([categoryId])
 }
 
 model ProductFeature {

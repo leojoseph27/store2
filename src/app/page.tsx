@@ -8,6 +8,8 @@ import { ProductsView } from '@/components/pim/products-view'
 import { ProductEditor } from '@/components/pim/product-editor'
 import { ImportView } from '@/components/pim/import-view'
 import { ExportCenter } from '@/components/pim/export-center'
+import { DepartmentsView } from '@/components/pim/departments-view'
+import { CategoriesView } from '@/components/pim/categories-view'
 import { useApp } from '@/lib/store'
 
 export default function Home() {
@@ -26,6 +28,8 @@ export default function Home() {
             {view === 'editor' && <ProductEditor />}
             {view === 'import' && <ImportView />}
             {view === 'exports' && <ExportCenter />}
+            {view === 'departments' && <DepartmentsView />}
+            {view === 'categories' && <CategoriesView />}
           </main>
         </div>
       </div>

@@ -24,6 +24,9 @@ export async function GET(req: NextRequest) {
   const minPrice = params.get('minPrice')
   const maxPrice = params.get('maxPrice')
   const inStockOnly = params.get('inStockOnly') === 'true'
+  const outOfStockOnly = params.get('outOfStockOnly') === 'true'
+  const departmentId = params.get('departmentId') || undefined
+  const categoryId = params.get('categoryId') || undefined
   const idsParam = params.get('ids')
 
   const where: Record<string, unknown> = { AND: [] }
@@ -46,6 +49,15 @@ export async function GET(req: NextRequest) {
   }
   if (inStockOnly) {
     ;(where.AND as unknown[]).push({ totalWarehouses: { gt: 0 } })
+  }
+  if (outOfStockOnly) {
+    ;(where.AND as unknown[]).push({ totalWarehouses: 0 })
+  }
+  if (departmentId) {
+    ;(where.AND as unknown[]).push({ departmentId })
+  }
+  if (categoryId) {
+    ;(where.AND as unknown[]).push({ categoryId })
   }
   if (idsParam) {
     const ids = idsParam.split(',').map((id) => id.trim()).filter(Boolean)
@@ -116,6 +128,8 @@ export async function POST(req: NextRequest) {
       shuwaikhBasement: input.shuwaikhBasement ?? 0,
       totalWarehouses: input.totalWarehouses ?? 0,
       primaryImageUrl: input.images?.find((i) => i.isPrimary)?.imageUrl ?? input.images?.[0]?.imageUrl ?? null,
+      departmentId: input.departmentId ?? null,
+      categoryId: input.categoryId ?? null,
       features: input.features?.length
         ? { create: input.features.map((f, i) => ({ feature: f.feature, sortOrder: f.sortOrder ?? i })) }
         : undefined,

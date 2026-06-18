@@ -2,6 +2,49 @@
 // These mirror the Prisma models so the API and the frontend can speak the
 // same language without importing the generated client on the client bundle.
 
+export interface Department {
+  id: string
+  name: string
+  slug: string
+  description: string | null
+  isActive: boolean
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+  _count?: { categories: number; products: number }
+}
+
+export interface Category {
+  id: string
+  departmentId: string
+  departmentName?: string
+  name: string
+  slug: string
+  description: string | null
+  image: string | null
+  isActive: boolean
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+  _count?: { products: number }
+}
+
+export interface DepartmentInput {
+  name: string
+  description?: string | null
+  isActive?: boolean
+  sortOrder?: number
+}
+
+export interface CategoryInput {
+  departmentId: string
+  name: string
+  description?: string | null
+  image?: string | null
+  isActive?: boolean
+  sortOrder?: number
+}
+
 export interface ProductFeature {
   id?: string
   feature: string
@@ -66,6 +109,10 @@ export interface Product {
   shuwaikhBasement: number
   totalWarehouses: number
   primaryImageUrl: string | null
+  departmentId: string | null
+  categoryId: string | null
+  department?: Department | null
+  category?: Category | null
   createdAt: string
   updatedAt: string
   features: ProductFeature[]
@@ -99,6 +146,8 @@ export interface ProductInput {
   shuwaikhShowroom?: number
   shuwaikhBasement?: number
   totalWarehouses?: number
+  departmentId?: string | null
+  categoryId?: string | null
   features?: ProductFeature[]
   specifications?: ProductSpecification[]
   applications?: ProductApplication[]
@@ -124,16 +173,39 @@ export interface ProductListParams {
   minPrice?: number
   maxPrice?: number
   inStockOnly?: boolean
+  outOfStockOnly?: boolean
+  departmentId?: string
+  categoryId?: string
   ids?: string[]
 }
 
 export interface ProductStats {
   totalProducts: number
   totalStock: number
-  avgPrice: number
   lowStock: number
   withImages: number
+  missingContent: number
   lastImportAt: string | null
+  departments: {
+    id: string
+    name: string
+    slug: string
+    productCount: number
+    totalStock: number
+    categoryCount: number
+    lowStock: number
+    missingImages: number
+    missingContent: number
+    categories: {
+      id: string
+      name: string
+      productCount: number
+      totalStock: number
+      stockValue: number
+      avgPrice: number
+      lastUpdated: string | null
+    }[]
+  }[]
 }
 
 // ----- Excel import / export -----

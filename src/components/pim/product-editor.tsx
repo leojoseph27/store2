@@ -19,6 +19,14 @@ import { ComboboxMulti, ComboboxSingle } from '@/components/pim/combobox'
 import { ImageManager } from '@/components/pim/image-manager'
 import { COLORS, COUNTRIES, MATERIALS } from '@/lib/options'
 import { formatPrice } from '@/lib/format'
+import type { Department, Category } from '@/lib/types'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 interface FormValues {
   sr: string
@@ -41,6 +49,8 @@ interface FormValues {
   shuwaikhShowroom: string
   shuwaikhBasement: string
   totalWarehouses: string
+  departmentId: string
+  categoryId: string
   features: { feature: string; sortOrder: number }[]
   specifications: { specification: string; sortOrder: number }[]
   applications: { application: string; sortOrder: number }[]
@@ -71,6 +81,8 @@ const EMPTY: FormValues = {
   shuwaikhShowroom: '0',
   shuwaikhBasement: '0',
   totalWarehouses: '0',
+  departmentId: '',
+  categoryId: '',
   features: [],
   specifications: [],
   applications: [],
@@ -102,6 +114,8 @@ function toFormValues(p: Product): FormValues {
     shuwaikhShowroom: p.shuwaikhShowroom.toString(),
     shuwaikhBasement: p.shuwaikhBasement.toString(),
     totalWarehouses: p.totalWarehouses.toString(),
+    departmentId: p.departmentId ?? '',
+    categoryId: p.categoryId ?? '',
     features: p.features.map((f) => ({ feature: f.feature, sortOrder: f.sortOrder ?? 0 })),
     specifications: p.specifications.map((s) => ({ specification: s.specification, sortOrder: s.sortOrder ?? 0 })),
     applications: p.applications.map((a) => ({ application: a.application, sortOrder: a.sortOrder ?? 0 })),
@@ -134,6 +148,8 @@ function toInput(v: FormValues): ProductInput {
     shuwaikhShowroom: Number(v.shuwaikhShowroom) || 0,
     shuwaikhBasement: Number(v.shuwaikhBasement) || 0,
     totalWarehouses: Number(v.totalWarehouses) || 0,
+    departmentId: v.departmentId || null,
+    categoryId: v.categoryId || null,
     features: v.features
       .filter((f) => f.feature.trim())
       .map((f, i) => ({ feature: f.feature.trim(), sortOrder: i })),
@@ -157,6 +173,8 @@ export function ProductEditor() {
 
   const [loading, setLoading] = useState(!!editingId)
   const [saving, setSaving] = useState(false)
+  const [departments, setDepartments] = useState<Department[]>([])
+  const [allCategories, setAllCategories] = useState<Category[]>([])
 
   const { register, handleSubmit, control, reset, watch, setValue, formState: { errors } } = useForm<FormValues>({
     defaultValues: EMPTY,
@@ -165,6 +183,24 @@ export function ProductEditor() {
   const featuresArray = useFieldArray({ control, name: 'features' })
   const specsArray = useFieldArray({ control, name: 'specifications' })
   const appsArray = useFieldArray({ control, name: 'applications' })
+
+  // Load departments + categories once for the cascading picker.
+  useEffect(() => {
+    Promise.all([api.listDepartments(), api.listCategories(undefined, true)])
+      .then(([d, c]) => {
+        setDepartments(d.data)
+        setAllCategories(c.data)
+      })
+      .catch(() => {
+        /* non-fatal */
+      })
+  }, [])
+
+  const watchedDept = watch('departmentId')
+  // Categories available for the selected department (dynamic filtering).
+  const availableCategories = watchedDept
+    ? allCategories.filter((c) => c.departmentId === watchedDept && c.isActive)
+    : []
 
   useEffect(() => {
     if (!editingId) {
@@ -183,6 +219,14 @@ export function ProductEditor() {
   const onSubmit = async (v: FormValues) => {
     if (!v.productName.trim()) {
       toast.error('Product Name is required')
+      return
+    }
+    if (!v.departmentId) {
+      toast.error('Department is required')
+      return
+    }
+    if (!v.categoryId) {
+      toast.error('Category is required')
       return
     }
     setSaving(true)
@@ -267,6 +311,65 @@ export function ProductEditor() {
               <CardTitle className="text-base">General Information</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Department" hint="Mandatory" required>
+                  <Controller
+                    control={control}
+                    name="departmentId"
+                    render={({ field }) => (
+                      <Select
+                        value={field.value || ''}
+                        onValueChange={(v) => {
+                          field.onChange(v)
+                          // Reset category when department changes so we never
+                          // keep a category from a different department.
+                          setValue('categoryId', '')
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select department…" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {departments.map((d) => (
+                            <SelectItem key={d.id} value={d.id}>
+                              {d.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </Field>
+                <Field
+                  label="Category"
+                  hint={watchedDept ? 'Filtered by department' : 'Select department first'}
+                  required
+                >
+                  <Controller
+                    control={control}
+                    name="categoryId"
+                    render={({ field }) => (
+                      <Select
+                        value={field.value || ''}
+                        onValueChange={field.onChange}
+                        disabled={!watchedDept}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder={watchedDept ? 'Select category…' : '—'} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {availableCategories.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </Field>
+              </div>
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="SR (Serial)" error={errors.sr?.message}>
                   <Input type="number" {...register('sr')} placeholder="e.g. 101" />
@@ -542,6 +645,7 @@ function Field({
   children,
   rtl,
   unit,
+  required,
 }: {
   label: string
   hint?: string
@@ -549,12 +653,14 @@ function Field({
   children: React.ReactNode
   rtl?: boolean
   unit?: string
+  required?: boolean
 }) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <Label className={rtl ? 'text-right' : ''}>
           {label}
+          {required && <span className="ml-0.5 text-destructive">*</span>}
           {unit && <span className="ml-1 text-[11px] font-normal text-muted-foreground">({unit})</span>}
         </Label>
         {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}

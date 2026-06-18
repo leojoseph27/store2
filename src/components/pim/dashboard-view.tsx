@@ -9,6 +9,9 @@ import {
   Clock,
   ArrowRight,
   TrendingUp,
+  FileText,
+  FolderTree,
+  ChevronRight,
 } from 'lucide-react'
 import { api } from '@/lib/api-client'
 import type { ProductStats } from '@/lib/types'
@@ -16,7 +19,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useApp } from '@/lib/store'
-import { formatNumber, formatRelative } from '@/lib/format'
+import { formatNumber, formatPrice, formatRelative } from '@/lib/format'
 
 interface StatDef {
   key: keyof ProductStats
@@ -55,6 +58,13 @@ const STATS: StatDef[] = [
     format: (v) => formatNumber(v as number),
     accent: 'bg-violet-50 text-violet-600 dark:bg-violet-950 dark:text-violet-400',
   },
+  {
+    key: 'missingContent',
+    label: 'Missing Content',
+    icon: FileText,
+    format: (v) => formatNumber(v as number),
+    accent: 'bg-orange-50 text-orange-600 dark:bg-orange-950 dark:text-orange-400',
+  },
 ]
 
 export function DashboardView() {
@@ -85,7 +95,7 @@ export function DashboardView() {
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-5">
         {STATS.map((s) => {
           const Icon = s.icon
           return (
@@ -169,6 +179,114 @@ export function DashboardView() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Per-department inventory segregation */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <FolderTree className="h-4 w-4 text-muted-foreground" />
+            Inventory by Department → Category
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="space-y-4">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-28 w-full" />
+              ))}
+            </div>
+          ) : stats && stats.departments.length > 0 ? (
+            <div className="space-y-4">
+              {stats.departments.map((dept) => (
+                <DepartmentBlock key={dept.id} dept={dept} />
+              ))}
+            </div>
+          ) : (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              No departments configured yet.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function DepartmentBlock({
+  dept,
+}: {
+  dept: ProductStats['departments'][number]
+}) {
+  const setView = useApp((s) => s.setView)
+  const setListQuery = useApp((s) => s.setListQuery)
+  const [expanded, setExpanded] = useState(true)
+
+  return (
+    <div className="rounded-lg border">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-4 py-3">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setExpanded((e) => !e)}
+            className="text-muted-foreground hover:text-foreground"
+            aria-label={expanded ? 'Collapse' : 'Expand'}
+          >
+            <ChevronRight className={`h-4 w-4 transition-transform ${expanded ? 'rotate-90' : ''}`} />
+          </button>
+          <span className="font-semibold">{dept.name}</span>
+          <span className="text-xs text-muted-foreground">
+            {formatNumber(dept.productCount)} products · {formatNumber(dept.totalStock)} in stock
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 text-xs"
+            onClick={() => {
+              setListQuery({ departmentId: dept.id, categoryId: undefined, page: 1 })
+              setView('products')
+            }}
+          >
+            View products
+          </Button>
+        </div>
+      </div>
+      {expanded && (
+        <div className="grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-3">
+          {dept.categories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => {
+                setListQuery({ departmentId: dept.id, categoryId: cat.id, page: 1 })
+                setView('products')
+              }}
+              className="flex flex-col rounded-md border bg-card p-3 text-left transition-colors hover:bg-muted/40"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">{cat.name}</span>
+                <span className="text-xs text-muted-foreground">
+                  {formatNumber(cat.productCount)} products
+                </span>
+              </div>
+              <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+                <span>{formatNumber(cat.totalStock)} stock</span>
+                <span>{formatPrice(cat.stockValue)} value</span>
+              </div>
+              <div className="mt-1 text-[11px] text-muted-foreground">
+                avg {formatPrice(cat.avgPrice)}
+                {cat.lastUpdated && ` · updated ${formatRelative(cat.lastUpdated)}`}
+              </div>
+            </button>
+          ))}
+          {dept.categories.length === 0 && (
+            <p className="col-span-full py-4 text-center text-xs text-muted-foreground">
+              No categories in this department.
+            </p>
+          )}
+        </div>
+      )}
     </div>
   )
 }

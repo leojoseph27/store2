@@ -111,6 +111,8 @@ interface FilterState {
   minPrice: string
   maxPrice: string
   country: string
+  departmentId: string
+  categoryId: string
 }
 
 const EMPTY_FILTERS: FilterState = {
@@ -120,6 +122,8 @@ const EMPTY_FILTERS: FilterState = {
   minPrice: '',
   maxPrice: '',
   country: '',
+  departmentId: '',
+  categoryId: '',
 }
 
 export function ExportCenter() {
@@ -177,6 +181,8 @@ export function ExportCenter() {
         minPrice: filters.minPrice ? Number(filters.minPrice) : undefined,
         maxPrice: filters.maxPrice ? Number(filters.maxPrice) : undefined,
         country: filters.country || undefined,
+        departmentId: filters.departmentId || undefined,
+        categoryId: filters.categoryId || undefined,
       })
       toast.success('Export started — progress will update below.')
       await fetchJobs()
@@ -352,6 +358,7 @@ export function ExportCenter() {
                   />
                 </div>
               </div>
+              <DeptCategoryRow filters={filters} setFilters={setFilters} />
               <div className="flex flex-wrap gap-4">
                 <label className="flex cursor-pointer items-center gap-2 text-sm">
                   <Checkbox
@@ -472,6 +479,8 @@ function Row({ label, value }: { label: string; value: string }) {
 
 function describeFilters(f: FilterState): string {
   const parts: string[] = []
+  if (f.departmentId) parts.push('dept filter')
+  if (f.categoryId) parts.push('cat filter')
   if (f.search) parts.push(`"${f.search}"`)
   if (f.country) parts.push(f.country)
   if (f.minPrice) parts.push(`≥ ${f.minPrice} KWD`)
@@ -563,4 +572,74 @@ function formatBytes(bytes: number): string {
   const sizes = ['B', 'KB', 'MB', 'GB']
   const i = Math.floor(Math.log(bytes) / Math.log(k))
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`
+}
+
+/** Cascading Department → Category filter row for the export filters card. */
+function DeptCategoryRow({
+  filters,
+  setFilters,
+}: {
+  filters: FilterState
+  setFilters: React.Dispatch<React.SetStateAction<FilterState>>
+}) {
+  const [departments, setDepartments] = useState<{ id: string; name: string }[]>([])
+  const [cats, setCats] = useState<{ id: string; name: string; departmentId: string }[]>([])
+
+  useEffect(() => {
+    Promise.all([api.listDepartments(), api.listCategories(undefined, true)])
+      .then(([d, c]) => {
+        setDepartments(d.data.map((x) => ({ id: x.id, name: x.name })))
+        setCats(c.data.map((x) => ({ id: x.id, name: x.name, departmentId: x.departmentId })))
+      })
+      .catch(() => {})
+  }, [])
+
+  const availableCats = filters.departmentId
+    ? cats.filter((c) => c.departmentId === filters.departmentId)
+    : cats
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <div>
+        <Label className="text-xs">Department</Label>
+        <Select
+          value={filters.departmentId || 'all'}
+          onValueChange={(v) =>
+            setFilters((f) => ({ ...f, departmentId: v === 'all' ? '' : v, categoryId: '' }))
+          }
+        >
+          <SelectTrigger className="mt-1.5">
+            <SelectValue placeholder="All departments" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All departments</SelectItem>
+            {departments.map((d) => (
+              <SelectItem key={d.id} value={d.id}>
+                {d.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div>
+        <Label className="text-xs">Category</Label>
+        <Select
+          value={filters.categoryId || 'all'}
+          onValueChange={(v) => setFilters((f) => ({ ...f, categoryId: v === 'all' ? '' : v }))}
+        >
+          <SelectTrigger className="mt-1.5">
+            <SelectValue placeholder="All categories" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All categories</SelectItem>
+            {availableCats.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+  )
 }

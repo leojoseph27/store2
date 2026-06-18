@@ -33,6 +33,8 @@ export async function createExportForMode(
     minPrice: typeof body.minPrice === 'number' ? body.minPrice : undefined,
     maxPrice: typeof body.maxPrice === 'number' ? body.maxPrice : undefined,
     country: typeof body.country === 'string' && body.country ? body.country : undefined,
+    departmentId: typeof body.departmentId === 'string' && body.departmentId ? body.departmentId : undefined,
+    categoryId: typeof body.categoryId === 'string' && body.categoryId ? body.categoryId : undefined,
   }
 
   // Standard mode never embeds images, so force imageMode=none for it to

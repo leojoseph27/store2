@@ -48,6 +48,36 @@ export async function POST(req: NextRequest) {
     const barcodes = new Set(existing.map((p) => p.barcode?.toLowerCase()).filter(Boolean) as string[])
     const itemCodes = new Set(existing.map((p) => p.itemCode?.toLowerCase()).filter(Boolean) as string[])
 
+    // Preload the full Department → Category hierarchy so each row can be
+    // resolved + validated in O(1) without extra DB hits.
+    const allDepartments = await db.department.findMany({
+      include: { categories: { select: { id: true, name: true } } },
+    })
+    const deptByName = new Map<string, { id: string; name: string; categories: Map<string, string> }>()
+    for (const d of allDepartments) {
+      const cats = new Map<string, string>()
+      for (const c of d.categories) cats.set(c.name.toLowerCase(), c.id)
+      deptByName.set(d.name.toLowerCase(), { id: d.id, name: d.name, categories: cats })
+    }
+    const hierarchy = {
+      resolve(deptName: string | null, catName: string | null) {
+        if (!deptName && !catName) return { departmentId: null, categoryId: null }
+        if (!deptName) {
+          return { departmentId: null, categoryId: null, error: 'Department is required when Category is provided' }
+        }
+        const dept = deptByName.get(deptName.toLowerCase())
+        if (!dept) {
+          return { departmentId: null, categoryId: null, error: `Department "${deptName}" not found` }
+        }
+        if (!catName) return { departmentId: dept.id, categoryId: null }
+        const catId = dept.categories.get(catName.toLowerCase())
+        if (!catId) {
+          return { departmentId: dept.id, categoryId: null, error: `Category "${catName}" not found in department "${dept.name}"` }
+        }
+        return { departmentId: dept.id, categoryId: catId }
+      },
+    }
+
     let imported = 0
     let skipped = 0
     const errorDetails: { rowIndex: number; message: string }[] = []
@@ -83,6 +113,8 @@ export async function POST(req: NextRequest) {
               totalWarehouses: input.totalWarehouses ?? 0,
               primaryImageUrl:
                 input.images?.find((i) => i.isPrimary)?.imageUrl ?? input.images?.[0]?.imageUrl ?? null,
+              departmentId: input.departmentId ?? null,
+              categoryId: input.categoryId ?? null,
               features: input.features?.length
                 ? { create: input.features.map((f, i) => ({ feature: f.feature, sortOrder: f.sortOrder ?? i })) }
                 : undefined,
@@ -139,7 +171,7 @@ export async function POST(req: NextRequest) {
       const { input, errors } = rowToProductInput(validation.data, {
         barcodes,
         itemCodes,
-      })
+      }, { resolve: hierarchy.resolve })
       if (errors.length) {
         errorDetails.push({ rowIndex, message: errors.join('; ') })
         if (skipErrors) {

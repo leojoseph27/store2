@@ -78,6 +78,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       totalWarehouses: input.totalWarehouses ?? 0,
       primaryImageUrl:
         input.images?.find((i) => i.isPrimary)?.imageUrl ?? input.images?.[0]?.imageUrl ?? null,
+      departmentId: input.departmentId ?? null,
+      categoryId: input.categoryId ?? null,
       features: input.features?.length
         ? { create: input.features.map((f, i) => ({ feature: f.feature, sortOrder: f.sortOrder ?? i })) }
         : undefined,

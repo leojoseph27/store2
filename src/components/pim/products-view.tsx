@@ -24,10 +24,12 @@ import {
   Pencil,
   Package,
   AlertTriangle,
+  FolderInput,
+  Loader2,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/lib/api-client'
-import type { Product, ProductListResponse } from '@/lib/types'
+import type { Department, Product, ProductListResponse } from '@/lib/types'
 import { useApp } from '@/lib/store'
 import { formatPrice, formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -45,6 +47,22 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Card } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -60,7 +78,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { Label } from '@/components/ui/label'
 
 export function ProductsView() {
   const listQuery = useApp((s) => s.listQuery)
@@ -77,6 +94,7 @@ export function ProductsView() {
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [deleteTarget, setDeleteTarget] = useState<Product | 'bulk' | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [moveOpen, setMoveOpen] = useState(false)
 
   // Debounce search.
   const [searchInput, setSearchInput] = useState(listQuery.search ?? '')
@@ -167,6 +185,21 @@ export function ProductsView() {
         accessorKey: 'ndNumber',
         header: 'ND Number',
         cell: ({ row }) => row.original.ndNumber ?? <span className="text-muted-foreground">—</span>,
+      },
+      {
+        id: 'department',
+        header: 'Dept / Cat',
+        cell: ({ row }) => {
+          const p = row.original
+          if (!p.department && !p.category) return <span className="text-muted-foreground">—</span>
+          return (
+            <div className="flex flex-col text-xs leading-tight">
+              {p.department && <span className="font-medium">{p.department.name}</span>}
+              {p.category && <span className="text-muted-foreground">{p.category.name}</span>}
+            </div>
+          )
+        },
+        enableSorting: false,
       },
       {
         accessorKey: 'barcode',
@@ -315,6 +348,7 @@ export function ProductsView() {
                 onChange={(e) => setSearchInput(e.target.value)}
               />
             </div>
+            <DeptCategoryFilter />
             <FiltersPopover />
           </div>
 
@@ -324,6 +358,15 @@ export function ProductsView() {
                 <Badge variant="secondary" className="gap-1">
                   {selectedIds.length} selected
                 </Badge>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => setMoveOpen(true)}
+                >
+                  <FolderInput className="h-4 w-4" />
+                  Move
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -497,6 +540,16 @@ export function ProductsView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <BulkMoveDialog
+        open={moveOpen}
+        onOpenChange={setMoveOpen}
+        ids={selectedIds}
+        onDone={() => {
+          setRowSelection({})
+          bumpList()
+        }}
+      />
     </div>
   )
 }
@@ -575,5 +628,177 @@ function FiltersPopover() {
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** Quick Department → Category cascading filter shown in the toolbar. */
+function DeptCategoryFilter() {
+  const listQuery = useApp((s) => s.listQuery)
+  const setListQuery = useApp((s) => s.setListQuery)
+  const [departments, setDepartments] = useState<Department[]>([])
+  const [cats, setCats] = useState<{ id: string; name: string; departmentId: string }[]>([])
+
+  useEffect(() => {
+    Promise.all([api.listDepartments(), api.listCategories(undefined, true)])
+      .then(([d, c]) => {
+        setDepartments(d.data)
+        setCats(c.data.map((x) => ({ id: x.id, name: x.name, departmentId: x.departmentId })))
+      })
+      .catch(() => {})
+  }, [])
+
+  const availableCats = listQuery.departmentId
+    ? cats.filter((c) => c.departmentId === listQuery.departmentId)
+    : cats
+
+  return (
+    <div className="flex items-center gap-2">
+      <Select
+        value={listQuery.departmentId ?? 'all'}
+        onValueChange={(v) =>
+          setListQuery({
+            departmentId: v === 'all' ? undefined : v,
+            categoryId: undefined,
+            page: 1,
+          })
+        }
+      >
+        <SelectTrigger className="h-9 w-[160px]">
+          <SelectValue placeholder="All departments" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All departments</SelectItem>
+          {departments.map((d) => (
+            <SelectItem key={d.id} value={d.id}>
+              {d.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Select
+        value={listQuery.categoryId ?? 'all'}
+        onValueChange={(v) =>
+          setListQuery({ categoryId: v === 'all' ? undefined : v, page: 1 })
+        }
+      >
+        <SelectTrigger className="h-9 w-[160px]">
+          <SelectValue placeholder="All categories" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">All categories</SelectItem>
+          {availableCats.map((c) => (
+            <SelectItem key={c.id} value={c.id}>
+              {c.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
+/** Modal that bulk-moves selected products to a new department + category. */
+function BulkMoveDialog({
+  open,
+  onOpenChange,
+  ids,
+  onDone,
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  ids: string[]
+  onDone: () => void
+}) {
+  const [departments, setDepartments] = useState<Department[]>([])
+  const [allCats, setAllCats] = useState<{ id: string; name: string; departmentId: string }[]>([])
+  const [deptId, setDeptId] = useState('')
+  const [catId, setCatId] = useState('')
+  const [moving, setMoving] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      Promise.all([api.listDepartments(), api.listCategories(undefined, true)])
+        .then(([d, c]) => {
+          setDepartments(d.data)
+          setAllCats(c.data.map((x) => ({ id: x.id, name: x.name, departmentId: x.departmentId })))
+        })
+        .catch(() => {})
+      setDeptId('')
+      setCatId('')
+    }
+  }, [open])
+
+  const cats = deptId ? allCats.filter((c) => c.departmentId === deptId) : []
+
+  const handleMove = async () => {
+    if (!deptId || !catId) {
+      toast.error('Select both department and category')
+      return
+    }
+    setMoving(true)
+    try {
+      const res = await api.bulkMove(ids, deptId, catId)
+      toast.success(`Moved ${res.moved} product${res.moved === 1 ? '' : 's'}`)
+      onOpenChange(false)
+      onDone()
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'Move failed')
+    } finally {
+      setMoving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Move {ids.length} products</DialogTitle>
+          <DialogDescription>
+            Reassign the selected products to a new department and category. The category must belong to the chosen department.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="space-y-1.5">
+            <Label>Move to department</Label>
+            <Select value={deptId} onValueChange={(v) => { setDeptId(v); setCatId('') }}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select department…" />
+              </SelectTrigger>
+              <SelectContent>
+                {departments.map((d) => (
+                  <SelectItem key={d.id} value={d.id}>
+                    {d.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Category</Label>
+            <Select value={catId} onValueChange={setCatId} disabled={!deptId}>
+              <SelectTrigger>
+                <SelectValue placeholder={deptId ? 'Select category…' : 'Select department first'} />
+              </SelectTrigger>
+              <SelectContent>
+                {cats.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={moving}>
+            Cancel
+          </Button>
+          <Button onClick={handleMove} disabled={moving || !deptId || !catId} className="gap-1.5">
+            {moving ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderInput className="h-4 w-4" />}
+            {moving ? 'Moving…' : `Move ${ids.length} product${ids.length === 1 ? '' : 's'}`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -43,6 +43,8 @@ export const TARGET_FIELDS = [
   'shuwaikhShowroom',
   'shuwaikhBasement',
   'totalWarehouses',
+  'department',
+  'category',
 ] as const
 
 export type TargetField = (typeof TARGET_FIELDS)[number]
@@ -76,6 +78,8 @@ export const TARGET_FIELD_LABELS: Record<TargetField, string> = {
   shuwaikhShowroom: 'Shuwaikh Showroom',
   shuwaikhBasement: 'مخزن الشويخ - السرداب',
   totalWarehouses: 'Total Warehouses',
+  department: 'Department',
+  category: 'Category',
 }
 
 const MULTI_VALUE_FIELDS: TargetField[] = [
@@ -120,6 +124,8 @@ const HEADER_ALIASES: Record<TargetField, string[]> = {
   shuwaikhShowroom: ['shuwaikhshowroom', 'showroom', 'shuwaikh'],
   shuwaikhBasement: ['shuwaikhbasement', 'basement', 'سرداب', 'مخزن الشويخ - السرداب'],
   totalWarehouses: ['totalwarehouses', 'total', 'warehouse', 'warehouses', 'stock'],
+  department: ['department', 'dept', 'division', 'section'],
+  category: ['category', 'cat', 'subcategory', 'subcat', 'type'],
 }
 
 function normalizeHeader(header: string): string {
@@ -233,6 +239,13 @@ export function validateRow(
 export function rowToProductInput(
   data: Record<string, unknown>,
   existingUnique: { barcodes: Set<string>; itemCodes: Set<string> },
+  hierarchy?: {
+    resolve: (deptName: string | null, catName: string | null) => {
+      departmentId: string | null
+      categoryId: string | null
+      error?: string
+    }
+  },
 ): { input: ProductInput; errors: string[] } {
   const errors: string[] = []
 
@@ -247,6 +260,18 @@ export function rowToProductInput(
   }
   if (itemCode && existingUnique.itemCodes.has(itemCode.toLowerCase())) {
     errors.push(`ItemCode "${itemCode}" already exists`)
+  }
+
+  // Department / Category resolution + validation.
+  const deptName = parseString(data.department)
+  const catName = parseString(data.category)
+  let departmentId: string | null = null
+  let categoryId: string | null = null
+  if (hierarchy) {
+    const r = hierarchy.resolve(deptName, catName)
+    departmentId = r.departmentId
+    categoryId = r.categoryId
+    if (r.error) errors.push(r.error)
   }
 
   const features = splitMultiValue(data.keyFeatures).map((feature, sortOrder) => ({
@@ -292,6 +317,8 @@ export function rowToProductInput(
     shuwaikhShowroom: parseInteger(data.shuwaikhShowroom) ?? 0,
     shuwaikhBasement: parseInteger(data.shuwaikhBasement) ?? 0,
     totalWarehouses: parseInteger(data.totalWarehouses) ?? 0,
+    departmentId,
+    categoryId,
     features,
     specifications,
     applications,

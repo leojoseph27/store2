@@ -21,6 +21,8 @@ export interface ExportFilters {
   minPrice?: number
   maxPrice?: number
   country?: string
+  departmentId?: string
+  categoryId?: string
 }
 
 export interface ExportOptions {
@@ -77,6 +79,8 @@ export async function loadProductsForExport(
   if (filters.inStockOnly) (where.AND as unknown[]).push({ totalWarehouses: { gt: 0 } })
   if (filters.outOfStockOnly) (where.AND as unknown[]).push({ totalWarehouses: 0 })
   if (filters.country) (where.AND as unknown[]).push({ madeIn: filters.country })
+  if (filters.departmentId) (where.AND as unknown[]).push({ departmentId: filters.departmentId })
+  if (filters.categoryId) (where.AND as unknown[]).push({ categoryId: filters.categoryId })
   if (filters.ids?.length) (where.AND as unknown[]).push({ id: { in: filters.ids } })
 
   return db.product.findMany({
@@ -240,6 +244,8 @@ const STANDARD_HEADERS = [
   'Barcode',
   'Price (KWD)',
   'Stock',
+  'Department',
+  'Category',
   'Country',
   'ItemCode',
 ]
@@ -253,7 +259,7 @@ export async function buildStandardWorkbook(
   const ws = wb.addWorksheet('Products')
   ws.getRow(1).values = STANDARD_HEADERS
   styleHeaderRow(ws, STANDARD_HEADERS.length)
-  setColWidths(ws, [32, 14, 16, 13, 9, 14, 16])
+  setColWidths(ws, [32, 14, 16, 13, 9, 20, 22, 14, 16])
   applySheetFeatures(ws, STANDARD_HEADERS.length)
 
   products.forEach((p, i) => {
@@ -264,6 +270,8 @@ export async function buildStandardWorkbook(
       p.barcode ?? '',
       p.price !== null ? Number(p.price.toFixed(3)) : '',
       p.totalWarehouses,
+      p.department?.name ?? '',
+      p.category?.name ?? '',
       p.madeIn ?? '',
       p.itemCode ?? '',
     ]

@@ -4,6 +4,8 @@ import { Prisma } from '@prisma/client'
 // Keeping it in one place guarantees the frontend always receives the same
 // shape regardless of which route produced it.
 export const productFullInclude = {
+  department: { select: { id: true, name: true, slug: true } },
+  category: { select: { id: true, name: true, slug: true } },
   features: { orderBy: { sortOrder: 'asc' as const } },
   specifications: { orderBy: { sortOrder: 'asc' as const } },
   applications: { orderBy: { sortOrder: 'asc' as const } },
