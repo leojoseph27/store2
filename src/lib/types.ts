@@ -56,6 +56,8 @@ export interface Product {
   length: number | null
   width: number | null
   height: number | null
+  diameter: number | null
+  volume: number | null
   madeIn: string | null
   pcs: number | null
   price: number | null
@@ -88,6 +90,8 @@ export interface ProductInput {
   length?: number | null
   width?: number | null
   height?: number | null
+  diameter?: number | null
+  volume?: number | null
   madeIn?: string | null
   pcs?: number | null
   price?: number | null

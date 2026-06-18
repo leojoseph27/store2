@@ -41,10 +41,10 @@ export async function POST(req: NextRequest) {
     }
 
     // Preload existing unique keys for fast duplicate detection.
+    // ND Number is allowed to repeat, so only barcode + itemCode are tracked.
     const existing = await db.product.findMany({
-      select: { ndNumber: true, barcode: true, itemCode: true },
+      select: { barcode: true, itemCode: true },
     })
-    const ndNumbers = new Set(existing.map((p) => p.ndNumber?.toLowerCase()).filter(Boolean) as string[])
     const barcodes = new Set(existing.map((p) => p.barcode?.toLowerCase()).filter(Boolean) as string[])
     const itemCodes = new Set(existing.map((p) => p.itemCode?.toLowerCase()).filter(Boolean) as string[])
 
@@ -72,6 +72,8 @@ export async function POST(req: NextRequest) {
               length: input.length ?? null,
               width: input.width ?? null,
               height: input.height ?? null,
+              diameter: input.diameter ?? null,
+              volume: input.volume ?? null,
               madeIn: input.madeIn ?? null,
               pcs: input.pcs ?? null,
               price: input.price ?? null,
@@ -135,7 +137,6 @@ export async function POST(req: NextRequest) {
       }
 
       const { input, errors } = rowToProductInput(validation.data, {
-        ndNumbers,
         barcodes,
         itemCodes,
       })
@@ -158,7 +159,6 @@ export async function POST(req: NextRequest) {
       }
 
       // Track newly seen unique keys so duplicates within the same file are caught.
-      if (input.ndNumber) ndNumbers.add(input.ndNumber.toLowerCase())
       if (input.barcode) barcodes.add(input.barcode.toLowerCase())
       if (input.itemCode) itemCodes.add(input.itemCode.toLowerCase())
 

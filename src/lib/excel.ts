@@ -31,6 +31,8 @@ export const TARGET_FIELDS = [
   'length',
   'width',
   'height',
+  'diameter',
+  'volume',
   'madeIn',
   'material',
   'additionalInfo',
@@ -59,9 +61,11 @@ export const TARGET_FIELD_LABELS: Record<TargetField, string> = {
   ndNumber: 'ND Number',
   barcode: 'Barcode',
   colour: 'Colour (multi)',
-  length: 'Length',
-  width: 'Width',
-  height: 'Height',
+  length: 'Length (cm)',
+  width: 'Width (cm)',
+  height: 'Height (cm)',
+  diameter: 'Diameter (cm)',
+  volume: 'Volume (L)',
   madeIn: 'Made In',
   material: 'Material (multi)',
   additionalInfo: 'Additional Info (multi)',
@@ -104,6 +108,8 @@ const HEADER_ALIASES: Record<TargetField, string[]> = {
   length: ['length', 'l', 'len'],
   width: ['width', 'w'],
   height: ['height', 'h'],
+  diameter: ['diameter', 'dia', 'd'],
+  volume: ['volume', 'vol', 'capacity', 'litre', 'liter', 'litres', 'liters'],
   madeIn: ['madein', 'origin', 'country', 'countryoforigin', 'made'],
   material: ['material', 'materials'],
   additionalInfo: ['additionalinfo', 'additional', 'extra', 'extra info', 'notes'],
@@ -201,7 +207,7 @@ export function validateRow(
         errors.push('Price must be a non-negative number')
       }
     }
-    if (['length', 'width', 'height'].includes(targetField)) {
+    if (['length', 'width', 'height', 'diameter', 'volume'].includes(targetField)) {
       const n = parseNumber(value)
       if (value !== null && value !== undefined && value !== '' && (n === null || n < 0)) {
         errors.push(`${targetField} must be a non-negative number`)
@@ -226,7 +232,7 @@ export function validateRow(
 /** Convert a validated raw row into a ProductInput ready for the database. */
 export function rowToProductInput(
   data: Record<string, unknown>,
-  existingUnique: { ndNumbers: Set<string>; barcodes: Set<string>; itemCodes: Set<string> },
+  existingUnique: { barcodes: Set<string>; itemCodes: Set<string> },
 ): { input: ProductInput; errors: string[] } {
   const errors: string[] = []
 
@@ -235,10 +241,7 @@ export function rowToProductInput(
   const barcode = parseString(data.barcode)
   const itemCode = parseString(data.itemCode)
 
-  // Uniqueness checks.
-  if (ndNumber && existingUnique.ndNumbers.has(ndNumber.toLowerCase())) {
-    errors.push(`ND Number "${ndNumber}" already exists`)
-  }
+  // Uniqueness checks (ND Number is allowed to repeat).
   if (barcode && existingUnique.barcodes.has(barcode.toLowerCase())) {
     errors.push(`Barcode "${barcode}" already exists`)
   }
@@ -280,6 +283,8 @@ export function rowToProductInput(
     length: parseNumber(data.length),
     width: parseNumber(data.width),
     height: parseNumber(data.height),
+    diameter: parseNumber(data.diameter),
+    volume: parseNumber(data.volume),
     madeIn: parseString(data.madeIn),
     pcs: parseInteger(data.pcs),
     price: parseNumber(data.price),
@@ -315,6 +320,8 @@ export function productsToWorkbook(products: Array<{
   length: number | null
   width: number | null
   height: number | null
+  diameter: number | null
+  volume: number | null
   madeIn: string | null
   pcs: number | null
   price: number | null
@@ -346,6 +353,8 @@ export function productsToWorkbook(products: Array<{
     'Length',
     'Width',
     'Height',
+    'Diameter',
+    'Volume',
     'Made In',
     'Material',
     'Additional Info',
@@ -374,6 +383,8 @@ export function productsToWorkbook(products: Array<{
     Length: p.length ?? '',
     Width: p.width ?? '',
     Height: p.height ?? '',
+    Diameter: p.diameter ?? '',
+    Volume: p.volume ?? '',
     'Made In': p.madeIn ?? '',
     Material: p.materials.map((m) => m.material).join(' | '),
     'Additional Info': p.additionalInfos.map((i) => i.info).join(' | '),

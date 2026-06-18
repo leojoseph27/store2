@@ -30,12 +30,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     return NextResponse.json({ error: 'Product Name is required' }, { status: 400 })
   }
 
-  // Uniqueness checks (excluding self).
+  // Uniqueness checks (excluding self). ND Number may repeat.
   const conflicts: string[] = []
-  if (input.ndNumber) {
-    const c = await db.product.findFirst({ where: { ndNumber: input.ndNumber, NOT: { id } } })
-    if (c) conflicts.push('ND Number already exists')
-  }
   if (input.barcode) {
     const c = await db.product.findFirst({ where: { barcode: input.barcode, NOT: { id } } })
     if (c) conflicts.push('Barcode already exists')
@@ -71,6 +67,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       length: input.length ?? null,
       width: input.width ?? null,
       height: input.height ?? null,
+      diameter: input.diameter ?? null,
+      volume: input.volume ?? null,
       madeIn: input.madeIn ?? null,
       pcs: input.pcs ?? null,
       price: input.price ?? null,

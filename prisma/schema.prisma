@@ -24,11 +24,13 @@ model Product {
   shortDescription          String?
   exceedEnglishDescription  String?
   exceedArabicDescription   String?
-  ndNumber                  String?  @unique
+  ndNumber                  String?
   barcode                   String?  @unique
   length                    Float?
   width                     Float?
   height                    Float?
+  diameter                  Float?
+  volume                    Float?
   madeIn                    String?
   pcs                       Int?
   price                     Float?

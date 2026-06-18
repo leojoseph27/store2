@@ -1,9 +1,13 @@
 // Display formatting helpers shared across the dashboard.
+//
+// Pricing is in Kuwaiti Dinar (KWD).  1 KWD = 1000 fils, so prices are
+// rendered with 3 decimal places (e.g. 24.500 KWD).
 
 const currency = new Intl.NumberFormat('en-US', {
   style: 'currency',
-  currency: 'USD',
-  maximumFractionDigits: 2,
+  currency: 'KWD',
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3,
 })
 
 export function formatPrice(value: number | null | undefined): string {

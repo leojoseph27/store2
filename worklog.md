@@ -59,3 +59,29 @@ Work Log:
 Stage Summary:
 - PIM system is production-verified and runnable. Final DB state: 12 products (4 with images), 1749 total stock. All endpoints return 200. Lint clean. Browser interactivity confirmed end-to-end.
 
+
+---
+Task ID: rev2
+Agent: main
+Task: Apply user revisions — dropdowns for color/material/country, ND repeatable, diameter+volume fields, KWD pricing
+
+Work Log:
+- Schema: removed @unique from ndNumber (now repeatable); kept barcode + itemCode @unique. Added diameter Float? and volume Float? to Product. db:push + db:generate.
+- Created src/lib/options.ts with COUNTRIES (39: China, Germany, Hungary, India, Italy, Kuwait, Saudi Arabia, Slovakia, Spain, Turkey, UAE, Ukraine + 27 more), COLORS (26), MATERIALS (29).
+- types.ts: added diameter + volume to Product and ProductInput.
+- excel.ts: added diameter + volume to TARGET_FIELDS, labels (cm / L), HEADER_ALIASES (dia, d, volume, vol, capacity, litre...), validation, rowToProductInput (signature dropped ndNumbers), export headers + row mapping. Updated TARGET_FIELD_LABELS to show units.
+- API routes: products/route.ts POST and products/[id]/route.ts PUT — removed ndNumber uniqueness checks, added diameter/volume to create+update data. import/excel/route.ts — dropped ndNumbers tracking, added diameter/volume to batch create.
+- format.ts: switched currency to KWD with 3 decimals (fils).
+- Built src/components/pim/combobox.tsx: ComboboxSingle (country) and ComboboxMulti (colors/materials) using cmdk + Popover. Both support search + "Add custom" when typed value has no exact match; merges saved extraValues into the option list.
+- product-editor.tsx: Country of Origin → ComboboxSingle with COUNTRIES; Colors/Materials → ComboboxMulti with COLORS/MATERIALS; added Diameter (cm) + Volume (L) fields; Price labeled KWD with fils hint; ND Number hint changed to "May repeat"; Field helper extended with `unit` prop.
+- seed.ts: added diameter/volume to SeedProduct type and all 12 products (round items get diameter, containers get volume); ensured all madeIn values exist in COUNTRIES list.
+- Re-seeded (12 products). Lint clean.
+- Browser verification (Agent Browser + VLM):
+  - New editor: Length/Width/Height (cm), Diameter (cm), Volume (L litre), Country combobox, Price (KWD, fils hint), Colors/Materials comboboxes with Add buttons, ND hint "May repeat" — all confirmed.
+  - Country dropdown opens with full country list; typing "Maldives" shows "+ Add Maldives" custom option.
+  - Loaded editor (water bottle): Country=China selected, Colors chips (Black/Navy/Forest Green/Sand), Materials chips (Stainless Steel/Bamboo), Diameter=8, Volume=0.75.
+  - Products list: prices in KWD with 3 decimals (KWD 165.000, KWD 24.500).
+- API tests (curl): created product with duplicate ND-1001 → 201 OK (repeatable confirmed); duplicate barcode → 409 (still enforced). Export xlsx includes Diameter + Volume columns.
+
+Stage Summary:
+- All user revisions applied and verified. ND repeatable, barcode+itemcode unique, diameter+volume (cm/L) added, color/material/country are searchable dropdowns with manual-add, price in KWD (3-decimal fils). Final state: 12 products, all endpoints 200, lint clean, browser-verified.

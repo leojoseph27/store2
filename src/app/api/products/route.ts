@@ -79,12 +79,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Product Name is required' }, { status: 400 })
   }
 
-  // Uniqueness validation.
+  // Uniqueness validation (ND Number is allowed to repeat).
   const conflicts: string[] = []
-  if (input.ndNumber) {
-    if (await db.product.findFirst({ where: { ndNumber: input.ndNumber } }))
-      conflicts.push('ND Number already exists')
-  }
   if (input.barcode) {
     if (await db.product.findFirst({ where: { barcode: input.barcode } }))
       conflicts.push('Barcode already exists')
@@ -110,6 +106,8 @@ export async function POST(req: NextRequest) {
       length: input.length ?? null,
       width: input.width ?? null,
       height: input.height ?? null,
+      diameter: input.diameter ?? null,
+      volume: input.volume ?? null,
       madeIn: input.madeIn ?? null,
       pcs: input.pcs ?? null,
       price: input.price ?? null,

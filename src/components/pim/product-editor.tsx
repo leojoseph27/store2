@@ -15,7 +15,9 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
 import { Repeater, BulkTagEditor } from '@/components/pim/repeater'
+import { ComboboxMulti, ComboboxSingle } from '@/components/pim/combobox'
 import { ImageManager } from '@/components/pim/image-manager'
+import { COLORS, COUNTRIES, MATERIALS } from '@/lib/options'
 import { formatPrice } from '@/lib/format'
 
 interface FormValues {
@@ -30,6 +32,8 @@ interface FormValues {
   length: string
   width: string
   height: string
+  diameter: string
+  volume: string
   madeIn: string
   pcs: string
   price: string
@@ -58,6 +62,8 @@ const EMPTY: FormValues = {
   length: '',
   width: '',
   height: '',
+  diameter: '',
+  volume: '',
   madeIn: '',
   pcs: '',
   price: '',
@@ -87,6 +93,8 @@ function toFormValues(p: Product): FormValues {
     length: p.length?.toString() ?? '',
     width: p.width?.toString() ?? '',
     height: p.height?.toString() ?? '',
+    diameter: p.diameter?.toString() ?? '',
+    volume: p.volume?.toString() ?? '',
     madeIn: p.madeIn ?? '',
     pcs: p.pcs?.toString() ?? '',
     price: p.price?.toString() ?? '',
@@ -117,6 +125,8 @@ function toInput(v: FormValues): ProductInput {
     length: v.length ? Number(v.length) : null,
     width: v.width ? Number(v.width) : null,
     height: v.height ? Number(v.height) : null,
+    diameter: v.diameter ? Number(v.diameter) : null,
+    volume: v.volume ? Number(v.volume) : null,
     madeIn: v.madeIn.trim() || null,
     pcs: v.pcs ? Number(v.pcs) : null,
     price: v.price ? Number(v.price) : null,
@@ -261,10 +271,10 @@ export function ProductEditor() {
                 <Field label="SR (Serial)" error={errors.sr?.message}>
                   <Input type="number" {...register('sr')} placeholder="e.g. 101" />
                 </Field>
-                <Field label="ND Number" hint="Must be unique">
+                <Field label="ND Number" hint="May repeat">
                   <Input {...register('ndNumber')} placeholder="ND-1001" />
                 </Field>
-                <Field label="Barcode" hint="Must be unique when provided">
+                <Field label="Barcode" hint="Must be unique">
                   <Input {...register('barcode')} placeholder="6281000100012" />
                 </Field>
                 <Field label="Item Code" hint="Must be unique">
@@ -295,24 +305,44 @@ export function ProductEditor() {
             <CardHeader>
               <CardTitle className="text-base">Dimensions & Origin</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-3">
-              <Field label="Length (cm)">
-                <Input type="number" step="0.1" {...register('length')} />
+            <CardContent className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="Length" unit="cm">
+                  <Input type="number" step="0.1" {...register('length')} />
+                </Field>
+                <Field label="Width" unit="cm">
+                  <Input type="number" step="0.1" {...register('width')} />
+                </Field>
+                <Field label="Height" unit="cm">
+                  <Input type="number" step="0.1" {...register('height')} />
+                </Field>
+                <Field label="Diameter" unit="cm">
+                  <Input type="number" step="0.1" {...register('diameter')} />
+                </Field>
+                <Field label="Volume" unit="L (litre)">
+                  <Input type="number" step="0.01" {...register('volume')} />
+                </Field>
+                <Field label="PCS">
+                  <Input type="number" {...register('pcs')} />
+                </Field>
+              </div>
+              <Field label="Country of Origin" hint="Dropdown — type to add a custom country">
+                <Controller
+                  control={control}
+                  name="madeIn"
+                  render={({ field }) => (
+                    <ComboboxSingle
+                      options={COUNTRIES}
+                      extraValues={[field.value]}
+                      value={field.value ?? ''}
+                      onChange={field.onChange}
+                      placeholder="Select country…"
+                    />
+                  )}
+                />
               </Field>
-              <Field label="Width (cm)">
-                <Input type="number" step="0.1" {...register('width')} />
-              </Field>
-              <Field label="Height (cm)">
-                <Input type="number" step="0.1" {...register('height')} />
-              </Field>
-              <Field label="Made In">
-                <Input {...register('madeIn')} placeholder="Germany" />
-              </Field>
-              <Field label="PCS">
-                <Input type="number" {...register('pcs')} />
-              </Field>
-              <Field label="Price (USD)">
-                <Input type="number" step="0.01" {...register('price')} />
+              <Field label="Price" unit="KWD" hint="Kuwaiti Dinar (3 decimals = fils)">
+                <Input type="number" step="0.001" {...register('price')} placeholder="e.g. 24.500" />
               </Field>
             </CardContent>
           </Card>
@@ -358,7 +388,7 @@ export function ProductEditor() {
             </CardContent>
           </Card>
 
-          {/* Colors / Materials / Additional Info (bulk tag editors) */}
+          {/* Colors / Materials / Additional Info */}
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Colors, Materials & Additional Info</CardTitle>
@@ -368,13 +398,15 @@ export function ProductEditor() {
                 control={control}
                 name="colors"
                 render={({ field }) => (
-                  <BulkTagEditor
-                    label="Colors"
-                    description="Type and press Enter. Supports | , ; separators."
-                    placeholder="Red"
-                    values={field.value}
-                    onChange={field.onChange}
-                  />
+                  <Field label="Colors" hint="Dropdown — type to add a custom color">
+                    <ComboboxMulti
+                      options={COLORS}
+                      extraValues={field.value}
+                      values={field.value}
+                      onChange={field.onChange}
+                      placeholder="color"
+                    />
+                  </Field>
                 )}
               />
               <Separator />
@@ -382,12 +414,15 @@ export function ProductEditor() {
                 control={control}
                 name="materials"
                 render={({ field }) => (
-                  <BulkTagEditor
-                    label="Materials"
-                    placeholder="Stainless Steel"
-                    values={field.value}
-                    onChange={field.onChange}
-                  />
+                  <Field label="Materials" hint="Dropdown — type to add a custom material">
+                    <ComboboxMulti
+                      options={MATERIALS}
+                      extraValues={field.value}
+                      values={field.value}
+                      onChange={field.onChange}
+                      placeholder="material"
+                    />
+                  </Field>
                 )}
               />
               <Separator />
@@ -506,17 +541,22 @@ function Field({
   error,
   children,
   rtl,
+  unit,
 }: {
   label: string
   hint?: string
   error?: string
   children: React.ReactNode
   rtl?: boolean
+  unit?: string
 }) {
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <Label className={rtl ? 'text-right' : ''}>{label}</Label>
+      <div className="flex items-center justify-between gap-2">
+        <Label className={rtl ? 'text-right' : ''}>
+          {label}
+          {unit && <span className="ml-1 text-[11px] font-normal text-muted-foreground">({unit})</span>}
+        </Label>
         {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
       </div>
       {children}
