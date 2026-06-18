@@ -1,0 +1,526 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { useForm, useFieldArray, Controller } from 'react-hook-form'
+import { Loader2, Save, Star, Package } from 'lucide-react'
+import { toast } from 'sonner'
+import { api, ApiError } from '@/lib/api-client'
+import type { Product, ProductImage, ProductInput } from '@/lib/types'
+import { useApp } from '@/lib/store'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Separator } from '@/components/ui/separator'
+import { Repeater, BulkTagEditor } from '@/components/pim/repeater'
+import { ImageManager } from '@/components/pim/image-manager'
+import { formatPrice } from '@/lib/format'
+
+interface FormValues {
+  sr: string
+  productName: string
+  productOverview: string
+  shortDescription: string
+  exceedEnglishDescription: string
+  exceedArabicDescription: string
+  ndNumber: string
+  barcode: string
+  length: string
+  width: string
+  height: string
+  madeIn: string
+  pcs: string
+  price: string
+  itemCode: string
+  shuwaikhShowroom: string
+  shuwaikhBasement: string
+  totalWarehouses: string
+  features: { feature: string; sortOrder: number }[]
+  specifications: { specification: string; sortOrder: number }[]
+  applications: { application: string; sortOrder: number }[]
+  colors: string[]
+  materials: string[]
+  additionalInfos: string[]
+  images: ProductImage[]
+}
+
+const EMPTY: FormValues = {
+  sr: '',
+  productName: '',
+  productOverview: '',
+  shortDescription: '',
+  exceedEnglishDescription: '',
+  exceedArabicDescription: '',
+  ndNumber: '',
+  barcode: '',
+  length: '',
+  width: '',
+  height: '',
+  madeIn: '',
+  pcs: '',
+  price: '',
+  itemCode: '',
+  shuwaikhShowroom: '0',
+  shuwaikhBasement: '0',
+  totalWarehouses: '0',
+  features: [],
+  specifications: [],
+  applications: [],
+  colors: [],
+  materials: [],
+  additionalInfos: [],
+  images: [],
+}
+
+function toFormValues(p: Product): FormValues {
+  return {
+    sr: p.sr?.toString() ?? '',
+    productName: p.productName,
+    productOverview: p.productOverview ?? '',
+    shortDescription: p.shortDescription ?? '',
+    exceedEnglishDescription: p.exceedEnglishDescription ?? '',
+    exceedArabicDescription: p.exceedArabicDescription ?? '',
+    ndNumber: p.ndNumber ?? '',
+    barcode: p.barcode ?? '',
+    length: p.length?.toString() ?? '',
+    width: p.width?.toString() ?? '',
+    height: p.height?.toString() ?? '',
+    madeIn: p.madeIn ?? '',
+    pcs: p.pcs?.toString() ?? '',
+    price: p.price?.toString() ?? '',
+    itemCode: p.itemCode ?? '',
+    shuwaikhShowroom: p.shuwaikhShowroom.toString(),
+    shuwaikhBasement: p.shuwaikhBasement.toString(),
+    totalWarehouses: p.totalWarehouses.toString(),
+    features: p.features.map((f) => ({ feature: f.feature, sortOrder: f.sortOrder ?? 0 })),
+    specifications: p.specifications.map((s) => ({ specification: s.specification, sortOrder: s.sortOrder ?? 0 })),
+    applications: p.applications.map((a) => ({ application: a.application, sortOrder: a.sortOrder ?? 0 })),
+    colors: p.colors.map((c) => c.color),
+    materials: p.materials.map((m) => m.material),
+    additionalInfos: p.additionalInfos.map((a) => a.info),
+    images: p.images.map((i) => ({ ...i, isPrimary: i.isPrimary })),
+  }
+}
+
+function toInput(v: FormValues): ProductInput {
+  return {
+    sr: v.sr ? Number(v.sr) : null,
+    productName: v.productName.trim(),
+    productOverview: v.productOverview.trim() || null,
+    shortDescription: v.shortDescription.trim() || null,
+    exceedEnglishDescription: v.exceedEnglishDescription.trim() || null,
+    exceedArabicDescription: v.exceedArabicDescription.trim() || null,
+    ndNumber: v.ndNumber.trim() || null,
+    barcode: v.barcode.trim() || null,
+    length: v.length ? Number(v.length) : null,
+    width: v.width ? Number(v.width) : null,
+    height: v.height ? Number(v.height) : null,
+    madeIn: v.madeIn.trim() || null,
+    pcs: v.pcs ? Number(v.pcs) : null,
+    price: v.price ? Number(v.price) : null,
+    itemCode: v.itemCode.trim() || null,
+    shuwaikhShowroom: Number(v.shuwaikhShowroom) || 0,
+    shuwaikhBasement: Number(v.shuwaikhBasement) || 0,
+    totalWarehouses: Number(v.totalWarehouses) || 0,
+    features: v.features
+      .filter((f) => f.feature.trim())
+      .map((f, i) => ({ feature: f.feature.trim(), sortOrder: i })),
+    specifications: v.specifications
+      .filter((s) => s.specification.trim())
+      .map((s, i) => ({ specification: s.specification.trim(), sortOrder: i })),
+    applications: v.applications
+      .filter((a) => a.application.trim())
+      .map((a, i) => ({ application: a.application.trim(), sortOrder: i })),
+    colors: v.colors.filter(Boolean).map((color) => ({ color })),
+    materials: v.materials.filter(Boolean).map((material) => ({ material })),
+    additionalInfos: v.additionalInfos.filter(Boolean).map((info) => ({ info })),
+    images: v.images.map((img, i) => ({ ...img, sortOrder: i })),
+  }
+}
+
+export function ProductEditor() {
+  const editingId = useApp((s) => s.editingId)
+  const setView = useApp((s) => s.setView)
+  const bumpList = useApp((s) => s.bumpList)
+
+  const [loading, setLoading] = useState(!!editingId)
+  const [saving, setSaving] = useState(false)
+
+  const { register, handleSubmit, control, reset, watch, setValue, formState: { errors } } = useForm<FormValues>({
+    defaultValues: EMPTY,
+  })
+
+  const featuresArray = useFieldArray({ control, name: 'features' })
+  const specsArray = useFieldArray({ control, name: 'specifications' })
+  const appsArray = useFieldArray({ control, name: 'applications' })
+
+  useEffect(() => {
+    if (!editingId) {
+      reset(EMPTY)
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    api
+      .getProduct(editingId)
+      .then((p) => reset(toFormValues(p)))
+      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Failed to load product'))
+      .finally(() => setLoading(false))
+  }, [editingId, reset])
+
+  const onSubmit = async (v: FormValues) => {
+    if (!v.productName.trim()) {
+      toast.error('Product Name is required')
+      return
+    }
+    setSaving(true)
+    try {
+      const input = toInput(v)
+      if (editingId) {
+        await api.updateProduct(editingId, input)
+        toast.success('Product updated')
+      } else {
+        await api.createProduct(input)
+        toast.success('Product created')
+      }
+      bumpList()
+      setView('products')
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : 'Save failed')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const primaryImage = watch('images').find((i) => i.isPrimary) ?? watch('images')[0]
+  const price = watch('price')
+  const stock = watch('totalWarehouses')
+
+  if (loading) {
+    return (
+      <div className="mx-auto w-full max-w-5xl space-y-4">
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-64 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="mx-auto w-full max-w-5xl space-y-4">
+      {/* Header summary */}
+      <Card>
+        <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted">
+            {primaryImage ? (
+               
+              <img src={primaryImage.thumbUrl ?? primaryImage.imageUrl} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <Package className="h-7 w-7 text-muted-foreground" />
+            )}
+          </div>
+          <div className="flex-1">
+            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              {editingId ? 'Editing product' : 'New product'}
+            </p>
+            <Input
+              {...register('productName', { required: true })}
+              placeholder="Product Name"
+              className="h-9 border-0 px-0 text-lg font-semibold shadow-none focus-visible:ring-0"
+            />
+            {errors.productName && <p className="text-xs text-destructive">Product name is required</p>}
+            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+              <span>Price: <span className="font-medium text-foreground">{formatPrice(price ? Number(price) : null)}</span></span>
+              <span>·</span>
+              <span>Stock: <span className="font-medium text-foreground">{stock || 0}</span></span>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={() => setView('products')} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving} className="gap-1.5">
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {saving ? 'Saving…' : 'Save product'}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          {/* General information */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">General Information</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="SR (Serial)" error={errors.sr?.message}>
+                  <Input type="number" {...register('sr')} placeholder="e.g. 101" />
+                </Field>
+                <Field label="ND Number" hint="Must be unique">
+                  <Input {...register('ndNumber')} placeholder="ND-1001" />
+                </Field>
+                <Field label="Barcode" hint="Must be unique when provided">
+                  <Input {...register('barcode')} placeholder="6281000100012" />
+                </Field>
+                <Field label="Item Code" hint="Must be unique">
+                  <Input {...register('itemCode')} placeholder="ITM-KNIFE-8" />
+                </Field>
+              </div>
+
+              <Field label="Short Description">
+                <Input {...register('shortDescription')} placeholder="One line summary" />
+              </Field>
+
+              <Field label="Product Overview">
+                <Textarea rows={3} {...register('productOverview')} placeholder="Marketing overview" />
+              </Field>
+
+              <Field label="Exceed English Description">
+                <Textarea rows={4} {...register('exceedEnglishDescription')} />
+              </Field>
+
+              <Field label="Exceed Arabic Description" rtl>
+                <Textarea rows={4} {...register('exceedArabicDescription')} dir="rtl" />
+              </Field>
+            </CardContent>
+          </Card>
+
+          {/* Dimensions & origin */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Dimensions & Origin</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-3">
+              <Field label="Length (cm)">
+                <Input type="number" step="0.1" {...register('length')} />
+              </Field>
+              <Field label="Width (cm)">
+                <Input type="number" step="0.1" {...register('width')} />
+              </Field>
+              <Field label="Height (cm)">
+                <Input type="number" step="0.1" {...register('height')} />
+              </Field>
+              <Field label="Made In">
+                <Input {...register('madeIn')} placeholder="Germany" />
+              </Field>
+              <Field label="PCS">
+                <Input type="number" {...register('pcs')} />
+              </Field>
+              <Field label="Price (USD)">
+                <Input type="number" step="0.01" {...register('price')} />
+              </Field>
+            </CardContent>
+          </Card>
+
+          {/* Features / Specs / Applications (sortable repeaters) */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Features, Specs & Applications</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <Repeater
+                label="Key Features"
+                description="Drag the handle to reorder. Add as many as needed."
+                placeholder="e.g. Rust Resistant"
+                items={featuresArray.fields as unknown as { feature: string; sortOrder: number }[]}
+                onChange={(items) => {
+                  featuresArray.replace(items as never[])
+                }}
+                getValue={(i) => i.feature}
+                setValue={(i, v) => ({ ...i, feature: v })}
+                makeEmpty={() => ({ feature: '', sortOrder: featuresArray.fields.length })}
+              />
+              <Separator />
+              <Repeater
+                label="Specifications"
+                placeholder="e.g. Blade length: 8 inch"
+                items={specsArray.fields as unknown as { specification: string; sortOrder: number }[]}
+                onChange={(items) => specsArray.replace(items as never[])}
+                getValue={(i) => i.specification}
+                setValue={(i, v) => ({ ...i, specification: v })}
+                makeEmpty={() => ({ specification: '', sortOrder: specsArray.fields.length })}
+              />
+              <Separator />
+              <Repeater
+                label="Applications"
+                placeholder="e.g. Commercial kitchens"
+                items={appsArray.fields as unknown as { application: string; sortOrder: number }[]}
+                onChange={(items) => appsArray.replace(items as never[])}
+                getValue={(i) => i.application}
+                setValue={(i, v) => ({ ...i, application: v })}
+                makeEmpty={() => ({ application: '', sortOrder: appsArray.fields.length })}
+              />
+            </CardContent>
+          </Card>
+
+          {/* Colors / Materials / Additional Info (bulk tag editors) */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Colors, Materials & Additional Info</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <Controller
+                control={control}
+                name="colors"
+                render={({ field }) => (
+                  <BulkTagEditor
+                    label="Colors"
+                    description="Type and press Enter. Supports | , ; separators."
+                    placeholder="Red"
+                    values={field.value}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+              <Separator />
+              <Controller
+                control={control}
+                name="materials"
+                render={({ field }) => (
+                  <BulkTagEditor
+                    label="Materials"
+                    placeholder="Stainless Steel"
+                    values={field.value}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+              <Separator />
+              <Controller
+                control={control}
+                name="additionalInfos"
+                render={({ field }) => (
+                  <BulkTagEditor
+                    label="Additional Info"
+                    placeholder="Includes 10 year warranty"
+                    values={field.value}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+            </CardContent>
+          </Card>
+
+          {/* Media */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Media</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Controller
+                control={control}
+                name="images"
+                render={({ field }) => (
+                  <ImageManager images={field.value} onChange={field.onChange} />
+                )}
+              />
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Sidebar: inventory + primary preview */}
+        <div className="space-y-4">
+          <Card className="lg:sticky lg:top-20">
+            <CardHeader>
+              <CardTitle className="text-base">Inventory</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Field label="Shuwaikh Showroom">
+                <Input type="number" {...register('shuwaikhShowroom')} />
+              </Field>
+              <Field label="Shuwaikh Basement (السرداب)">
+                <Input type="number" {...register('shuwaikhBasement')} />
+              </Field>
+              <Field label="Total Warehouses">
+                <Input type="number" {...register('totalWarehouses')} />
+              </Field>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full"
+                onClick={() => {
+                  const sr = Number(watch('shuwaikhShowroom')) || 0
+                  const bs = Number(watch('shuwaikhBasement')) || 0
+                  setValue('totalWarehouses', String(sr + bs))
+                }}
+              >
+                Sum showroom + basement
+              </Button>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-1.5 text-base">
+                <Star className="h-4 w-4 text-amber-500" />
+                Primary image
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {primaryImage ? (
+                <div className="overflow-hidden rounded-lg border">
+                  { }
+                  <img src={primaryImage.imageUrl} alt="" className="aspect-square w-full object-cover" />
+                </div>
+              ) : (
+                <div className="flex aspect-square items-center justify-center rounded-lg border border-dashed text-xs text-muted-foreground">
+                  No image selected
+                </div>
+              )}
+              <p className="mt-2 text-xs text-muted-foreground">
+                Drag images in the Media section, then click the star to set the primary.
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {/* Sticky save bar (mobile-friendly) */}
+      <div className="sticky bottom-0 -mx-4 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur lg:mx-0 lg:rounded-lg lg:border">
+        <p className="text-xs text-muted-foreground">
+          {editingId ? 'Changes are saved to the master database.' : 'New product will be added to the catalogue.'}
+        </p>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={() => setView('products')} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={saving} className="gap-1.5">
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {saving ? 'Saving…' : 'Save product'}
+          </Button>
+        </div>
+      </div>
+    </form>
+  )
+}
+
+function Field({
+  label,
+  hint,
+  error,
+  children,
+  rtl,
+}: {
+  label: string
+  hint?: string
+  error?: string
+  children: React.ReactNode
+  rtl?: boolean
+}) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <Label className={rtl ? 'text-right' : ''}>{label}</Label>
+        {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
+      </div>
+      {children}
+      {error && <p className="text-xs text-destructive">{error}</p>}
+    </div>
+  )
+}

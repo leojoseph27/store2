@@ -1,0 +1,35 @@
+'use client'
+
+import { useState } from 'react'
+import { Sidebar } from '@/components/pim/sidebar'
+import { Topbar } from '@/components/pim/topbar'
+import { DashboardView } from '@/components/pim/dashboard-view'
+import { ProductsView } from '@/components/pim/products-view'
+import { ProductEditor } from '@/components/pim/product-editor'
+import { ImportView } from '@/components/pim/import-view'
+import { useApp } from '@/lib/store'
+
+export default function Home() {
+  const view = useApp((s) => s.view)
+  const [mobileOpen, setMobileOpen] = useState(false)
+
+  return (
+    <div className="flex min-h-screen flex-col bg-muted/30">
+      <div className="flex flex-1">
+        <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Topbar onMenu={() => setMobileOpen(true)} />
+          <main className="flex-1 px-4 py-5 lg:px-6 lg:py-6">
+            {view === 'dashboard' && <DashboardView />}
+            {view === 'products' && <ProductsView />}
+            {view === 'editor' && <ProductEditor />}
+            {view === 'import' && <ImportView />}
+          </main>
+        </div>
+      </div>
+      <footer className="mt-auto border-t bg-background px-4 py-3 text-center text-xs text-muted-foreground lg:px-6">
+        PIM Studio · Master Data Management · Normalized PostgreSQL-ready schema · Local image storage (R2/S3 ready)
+      </footer>
+    </div>
+  )
+}

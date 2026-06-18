@@ -1,0 +1,137 @@
+// Prisma schema for the Product Information Management (PIM) system.
+//
+// The schema is intentionally normalized: multi-value attributes coming from
+// the legacy Excel sheet (features, specifications, applications, colors,
+// materials, additional info, images) live in their own child tables linked
+// to the parent Product. This keeps the master data clean, queryable and
+// ready to scale towards a full e-commerce backend (variants, brands,
+// categories, SEO, tags, etc.).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Product {
+  id                        String   @id @default(cuid())
+  sr                        Int?     @unique
+  productName               String
+  productOverview           String?
+  shortDescription          String?
+  exceedEnglishDescription  String?
+  exceedArabicDescription   String?
+  ndNumber                  String?  @unique
+  barcode                   String?  @unique
+  length                    Float?
+  width                     Float?
+  height                    Float?
+  madeIn                    String?
+  pcs                       Int?
+  price                     Float?
+  itemCode                  String?  @unique
+  shuwaikhShowroom          Int      @default(0)
+  shuwaikhBasement          Int      @default(0)
+  totalWarehouses           Int      @default(0)
+  // Keep a denormalized primary image url for fast list rendering.
+  primaryImageUrl           String?
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  features        ProductFeature[]
+  specifications  ProductSpecification[]
+  applications    ProductApplication[]
+  colors          ProductColor[]
+  materials       ProductMaterial[]
+  additionalInfos ProductAdditionalInfo[]
+  images          ProductImage[]
+
+  @@index([productName])
+  @@index([ndNumber])
+  @@index([barcode])
+  @@index([itemCode])
+}
+
+model ProductFeature {
+  id        String  @id @default(cuid())
+  productId String
+  feature   String
+  sortOrder Int     @default(0)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model ProductSpecification {
+  id            String  @id @default(cuid())
+  productId     String
+  specification String
+  sortOrder     Int     @default(0)
+  product       Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model ProductApplication {
+  id          String  @id @default(cuid())
+  productId   String
+  application String
+  sortOrder   Int     @default(0)
+  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model ProductColor {
+  id        String  @id @default(cuid())
+  productId String
+  color     String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model ProductMaterial {
+  id        String  @id @default(cuid())
+  productId String
+  material  String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model ProductAdditionalInfo {
+  id        String  @id @default(cuid())
+  productId String
+  info      String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  imageUrl  String
+  thumbUrl  String?
+  isPrimary Boolean @default(false)
+  sortOrder Int     @default(0)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+}
+
+// Lightweight log of Excel imports for auditability.
+model ImportLog {
+  id          String   @id @default(cuid())
+  fileName    String
+  totalRows   Int
+  imported    Int
+  skipped     Int
+  errors      Int
+  status      String   @default("completed")
+  createdAt   DateTime @default(now())
+}
