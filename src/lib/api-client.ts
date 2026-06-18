@@ -15,7 +15,15 @@ import type {
   ProductListParams,
   ProductListResponse,
   ProductStats,
+  InventoryDashboard,
+  InventoryTransaction,
+  PurchaseOrder,
+  PurchaseOrderInput,
   ReviewStats,
+  StockTransfer,
+  StockTransferItem,
+  Supplier,
+  SupplierInput,
   UploadImageResponse,
   Warehouse,
   WarehouseInput,
@@ -230,6 +238,148 @@ export const api = {
   },
   deleteWarehouse(id: string): Promise<{ success: boolean }> {
     return fetch(`/api/warehouses/${id}`, { method: 'DELETE' }).then(handle)
+  },
+
+  // ----- suppliers -----
+  listSuppliers(withInactive = false): Promise<{ data: Supplier[] }> {
+    return fetch(`/api/suppliers${withInactive ? '?withInactive=true' : ''}`).then(handle)
+  },
+  createSupplier(input: SupplierInput): Promise<Supplier> {
+    return fetch('/api/suppliers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  updateSupplier(id: string, input: Partial<SupplierInput>): Promise<Supplier> {
+    return fetch(`/api/suppliers/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  deleteSupplier(id: string): Promise<{ success: boolean }> {
+    return fetch(`/api/suppliers/${id}`, { method: 'DELETE' }).then(handle)
+  },
+
+  // ----- inventory operations (ledger, adjustments, transfers, dashboard) -----
+  listInventoryTransactions(params?: {
+    type?: string
+    warehouseId?: string
+    productId?: string
+    limit?: number
+    page?: number
+    pageSize?: number
+  }): Promise<{ data: InventoryTransaction[]; total: number; page: number; pageSize: number }> {
+    return fetch(
+      `/api/inventory/transactions${qs({
+        type: params?.type,
+        warehouseId: params?.warehouseId,
+        productId: params?.productId,
+        limit: params?.limit,
+        page: params?.page,
+        pageSize: params?.pageSize,
+      })}`,
+    ).then(handle)
+  },
+  recordAdjustment(input: {
+    productId: string
+    variantId?: string
+    warehouseId: string
+    type: string
+    quantityChanged: number
+    reason: string
+    notes?: string
+    user?: string
+  }): Promise<{
+    transactionId: string
+    quantityBefore: number
+    quantityChanged: number
+    quantityAfter: number
+  }> {
+    return fetch('/api/inventory/adjust', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  listStockTransfers(): Promise<{ data: StockTransfer[] }> {
+    return fetch('/api/inventory/transfers').then(handle)
+  },
+  getStockTransfer(id: string): Promise<StockTransfer & { items: StockTransferItem[] }> {
+    return fetch(`/api/inventory/transfers/${id}`).then(handle)
+  },
+  createStockTransfer(input: {
+    fromWarehouseId: string
+    toWarehouseId: string
+    notes?: string
+    items: { productId: string; variantId?: string; quantity: number }[]
+    createdBy?: string
+  }): Promise<StockTransfer> {
+    return fetch('/api/inventory/transfers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  updateStockTransfer(
+    id: string,
+    input: { status?: string; notes?: string | null },
+  ): Promise<StockTransfer> {
+    return fetch(`/api/inventory/transfers/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  completeStockTransfer(id: string): Promise<StockTransfer> {
+    return fetch(`/api/inventory/transfers/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'completed' }),
+    }).then(handle)
+  },
+  inventoryDashboard(): Promise<InventoryDashboard> {
+    return fetch('/api/inventory/dashboard').then(handle)
+  },
+
+  // ----- purchase orders -----
+  listPurchaseOrders(status?: string): Promise<{ data: PurchaseOrder[] }> {
+    return fetch(`/api/purchase-orders${qs({ status })}`).then(handle)
+  },
+  getPurchaseOrder(id: string): Promise<PurchaseOrder> {
+    return fetch(`/api/purchase-orders/${id}`).then(handle)
+  },
+  createPurchaseOrder(input: PurchaseOrderInput): Promise<PurchaseOrder> {
+    return fetch('/api/purchase-orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  updatePurchaseOrder(
+    id: string,
+    input: Partial<{ status: string; notes: string; expectedDeliveryDate: string }>,
+  ): Promise<PurchaseOrder> {
+    return fetch(`/api/purchase-orders/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  deletePurchaseOrder(id: string): Promise<{ success: boolean }> {
+    return fetch(`/api/purchase-orders/${id}`, { method: 'DELETE' }).then(handle)
+  },
+  receivePurchaseOrder(
+    id: string,
+    warehouseId: string,
+    items: { itemId: string; receiveQty: number }[],
+  ): Promise<PurchaseOrder> {
+    return fetch(`/api/purchase-orders/${id}/receive`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ warehouseId, items }),
+    }).then(handle)
   },
 
   // ----- excel -----

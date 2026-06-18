@@ -1,0 +1,709 @@
+     1→'use client'
+     2→
+     3→import { useEffect, useState, useCallback, useRef } from 'react'
+     4→import {
+     5→  FileSpreadsheet,
+     6→  Image as ImageIcon,
+     7→  Loader2,
+     8→  Download,
+     9→  Trash2,
+    10→  CheckCircle2,
+    11→  XCircle,
+    12→  Clock,
+    13→  Package,
+    14→  Layers,
+    15→  RotateCw,
+    16→  Play,
+    17→} from 'lucide-react'
+    18→import { toast } from 'sonner'
+    19→import {
+    20→  api,
+    21→  ApiError,
+    22→  type ExportJobView,
+    23→  type ExportMode,
+    24→  type ExportPreview,
+    25→  type ImageMode,
+    26→  type ThumbnailSize,
+    27→} from '@/lib/api-client'
+    28→import { useApp } from '@/lib/store'
+    29→import { COUNTRIES } from '@/lib/options'
+    30→import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+    31→import { Button } from '@/components/ui/button'
+    32→import { Input } from '@/components/ui/input'
+    33→import { Label } from '@/components/ui/label'
+    34→import { Badge } from '@/components/ui/badge'
+    35→import { Skeleton } from '@/components/ui/skeleton'
+    36→import { Checkbox } from '@/components/ui/checkbox'
+    37→import { ComboboxSingle } from '@/components/pim/combobox'
+    38→import {
+    39→  Select,
+    40→  SelectContent,
+    41→  SelectItem,
+    42→  SelectTrigger,
+    43→  SelectValue,
+    44→} from '@/components/ui/select'
+    45→import {
+    46→  Table,
+    47→  TableBody,
+    48→  TableCell,
+    49→  TableHead,
+    50→  TableHeader,
+    51→  TableRow,
+    52→} from '@/components/ui/table'
+    53→import { cn } from '@/lib/utils'
+    54→import { formatRelative } from '@/lib/format'
+    55→
+    56→interface ModeDef {
+    57→  id: ExportMode
+    58→  name: string
+    59→  description: string
+    60→  icon: React.ComponentType<{ className?: string }>
+    61→  hasImages: boolean
+    62→}
+    63→
+    64→const MODES: ModeDef[] = [
+    65→  {
+    66→    id: 'standard',
+    67→    name: 'Standard',
+    68→    description: 'Fastest, data-only export. No images. For processing in other systems.',
+    69→    icon: FileSpreadsheet,
+    70→    hasImages: false,
+    71→  },
+    72→  {
+    73→    id: 'catalog',
+    74→    name: 'Catalog',
+    75→    description: 'Thumbnail image + core fields. For product browsing with embedded images.',
+    76→    icon: ImageIcon,
+    77→    hasImages: true,
+    78→  },
+    79→  {
+    80→    id: 'full-catalog',
+    81→    name: 'Full Catalog',
+    82→    description: 'All fields, multi-value text, embedded images + Features/Specs/Apps/Images sheets.',
+    83→    icon: Layers,
+    84→    hasImages: true,
+    85→  },
+    86→  {
+    87→    id: 'advanced',
+    88→    name: 'Visual Catalog',
+    89→    description: 'Management view with Arabic description, features & specs inline + embedded photo.',
+    90→    icon: Package,
+    91→    hasImages: true,
+    92→  },
+    93→]
+    94→
+    95→const IMAGE_MODES: { id: ImageMode; label: string }[] = [
+    96→  { id: 'none', label: 'No Images' },
+    97→  { id: 'primary', label: 'Primary Image Only' },
+    98→  { id: 'first3', label: 'First 3 Images' },
+    99→  { id: 'all', label: 'All Images' },
+   100→]
+   101→
+   102→const THUMB_SIZES: { id: ThumbnailSize; label: string; px: number }[] = [
+   103→  { id: 'small', label: 'Small', px: 80 },
+   104→  { id: 'medium', label: 'Medium', px: 120 },
+   105→  { id: 'large', label: 'Large', px: 180 },
+   106→]
+   107→
+   108→interface FilterState {
+   109→  search: string
+   110→  inStockOnly: boolean
+   111→  outOfStockOnly: boolean
+   112→  minPrice: string
+   113→  maxPrice: string
+   114→  country: string
+   115→  departmentId: string
+   116→  categoryId: string
+   117→  createdFrom: string
+   118→  createdTo: string
+   119→}
+   120→
+   121→const EMPTY_FILTERS: FilterState = {
+   122→  search: '',
+   123→  inStockOnly: false,
+   124→  outOfStockOnly: false,
+   125→  minPrice: '',
+   126→  maxPrice: '',
+   127→  country: '',
+   128→  departmentId: '',
+   129→  categoryId: '',
+   130→  createdFrom: '',
+   131→  createdTo: '',
+   132→}
+   133→
+   134→export function ExportCenter() {
+   135→  const [mode, setMode] = useState<ExportMode>('catalog')
+   136→  const [imageMode, setImageMode] = useState<ImageMode>('primary')
+   137→  const [thumbSize, setThumbSize] = useState<ThumbnailSize>('medium')
+   138→  const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS)
+   139→  const [jobs, setJobs] = useState<ExportJobView[]>([])
+   140→  const [loadingJobs, setLoadingJobs] = useState(true)
+   141→  const [creating, setCreating] = useState(false)
+   142→  const [preview, setPreview] = useState<ExportPreview | null>(null)
+   143→  const [previewLoading, setPreviewLoading] = useState(false)
+   144→  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+   145→
+   146→  const fetchJobs = useCallback(async () => {
+   147→    try {
+   148→      const res = await api.listExportJobs()
+   149→      setJobs(res.data)
+   150→    } catch (e) {
+   151→      // silent
+   152→    } finally {
+   153→      setLoadingJobs(false)
+   154→    }
+   155→  }, [])
+   156→
+   157→  useEffect(() => {
+   158→    fetchJobs()
+   159→  }, [fetchJobs])
+   160→
+   161→  // Poll while any job is pending/running.
+   162→  const hasActive = jobs.some((j) => j.status === 'pending' || j.status === 'running')
+   163→  useEffect(() => {
+   164→    if (pollRef.current) {
+   165→      clearInterval(pollRef.current)
+   166→      pollRef.current = null
+   167→    }
+   168→    if (hasActive) {
+   169→      pollRef.current = setInterval(fetchJobs, 1500)
+   170→    }
+   171→    return () => {
+   172→      if (pollRef.current) clearInterval(pollRef.current)
+   173→    }
+   174→  }, [hasActive, fetchJobs])
+   175→
+   176→  const selectedMode = MODES.find((m) => m.id === mode)!
+   177→  const effectiveImageMode: ImageMode = mode === 'standard' ? 'none' : imageMode
+   178→
+   179→  const buildParams = () => ({
+   180→    imageMode: effectiveImageMode,
+   181→    thumbnailSize: thumbSize,
+   182→    search: filters.search || undefined,
+   183→    inStockOnly: filters.inStockOnly,
+   184→    outOfStockOnly: filters.outOfStockOnly,
+   185→    minPrice: filters.minPrice ? Number(filters.minPrice) : undefined,
+   186→    maxPrice: filters.maxPrice ? Number(filters.maxPrice) : undefined,
+   187→    country: filters.country || undefined,
+   188→    departmentId: filters.departmentId || undefined,
+   189→    categoryId: filters.categoryId || undefined,
+   190→    createdFrom: filters.createdFrom || undefined,
+   191→    createdTo: filters.createdTo || undefined,
+   192→  })
+   193→
+   194→  const handlePreview = async () => {
+   195→    setPreviewLoading(true)
+   196→    try {
+   197→      const p = await api.previewExport(mode, buildParams())
+   198→      setPreview(p)
+   199→    } catch (e) {
+   200→      toast.error(e instanceof ApiError ? e.message : 'Failed to preview')
+   201→    } finally {
+   202→      setPreviewLoading(false)
+   203→    }
+   204→  }
+   205→
+   206→  const handleCreate = async () => {
+   207→    setCreating(true)
+   208→    try {
+   209→      await api.createExport(mode, buildParams())
+   210→      toast.success('Export started — progress will update below.')
+   211→      await fetchJobs()
+   212→    } catch (e) {
+   213→      toast.error(e instanceof ApiError ? e.message : 'Failed to start export')
+   214→    } finally {
+   215→      setCreating(false)
+   216→    }
+   217→  }
+   218→
+   219→  const handleDelete = async (id: string) => {
+   220→    try {
+   221→      await api.deleteExportJob(id)
+   222→      setJobs((prev) => prev.filter((j) => j.id !== id))
+   223→      toast.success('Export removed')
+   224→    } catch (e) {
+   225→      toast.error(e instanceof ApiError ? e.message : 'Failed to delete')
+   226→    }
+   227→  }
+   228→
+   229→  return (
+   230→    <div className="mx-auto w-full max-w-7xl space-y-5">
+   231→      <div className="grid gap-5 lg:grid-cols-3">
+   232→        {/* Left: configuration */}
+   233→        <div className="space-y-5 lg:col-span-2">
+   234→          {/* Mode selection */}
+   235→          <Card>
+   236→            <CardHeader>
+   237→              <CardTitle className="text-base">1. Export mode</CardTitle>
+   238→            </CardHeader>
+   239→            <CardContent>
+   240→              <div className="grid gap-3 sm:grid-cols-2">
+   241→                {MODES.map((m) => {
+   242→                  const Icon = m.icon
+   243→                  const active = mode === m.id
+   244→                  return (
+   245→                    <button
+   246→                      key={m.id}
+   247→                      type="button"
+   248→                      onClick={() => {
+   249→                        setMode(m.id)
+   250→                        if (!m.hasImages) setImageMode('none')
+   251→                      }}
+   252→                      className={cn(
+   253→                        'flex items-start gap-3 rounded-lg border p-3 text-left transition-colors',
+   254→                        active
+   255→                          ? 'border-primary bg-primary/5 ring-1 ring-primary'
+   256→                          : 'hover:border-muted-foreground/40 hover:bg-muted/40',
+   257→                      )}
+   258→                    >
+   259→                      <div
+   260→                        className={cn(
+   261→                          'flex h-9 w-9 shrink-0 items-center justify-center rounded-md',
+   262→                          active ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+   263→                        )}
+   264→                      >
+   265→                        <Icon className="h-4 w-4" />
+   266→                      </div>
+   267→                      <div className="min-w-0">
+   268→                        <p className="text-sm font-semibold">{m.name}</p>
+   269→                        <p className="mt-0.5 text-xs text-muted-foreground">{m.description}</p>
+   270→                      </div>
+   271→                    </button>
+   272→                  )
+   273→                })}
+   274→              </div>
+   275→            </CardContent>
+   276→          </Card>
+   277→
+   278→          {/* Image options */}
+   279→          {selectedMode.hasImages && (
+   280→            <Card>
+   281→              <CardHeader>
+   282→                <CardTitle className="text-base">2. Image options</CardTitle>
+   283→              </CardHeader>
+   284→              <CardContent className="space-y-4">
+   285→                <div>
+   286→                  <Label className="text-xs">Image mode</Label>
+   287→                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+   288→                    {IMAGE_MODES.map((im) => (
+   289→                      <button
+   290→                        key={im.id}
+   291→                        type="button"
+   292→                        onClick={() => setImageMode(im.id)}
+   293→                        className={cn(
+   294→                          'rounded-md border px-3 py-2 text-xs font-medium transition-colors',
+   295→                          imageMode === im.id
+   296→                            ? 'border-primary bg-primary/5 text-primary'
+   297→                            : 'hover:bg-muted/40',
+   298→                        )}
+   299→                      >
+   300→                        {im.label}
+   301→                      </button>
+   302→                    ))}
+   303→                  </div>
+   304→                </div>
+   305→                <div>
+   306→                  <Label className="text-xs">Thumbnail size</Label>
+   307→                  <div className="mt-2 grid grid-cols-3 gap-2">
+   308→                    {THUMB_SIZES.map((ts) => (
+   309→                      <button
+   310→                        key={ts.id}
+   311→                        type="button"
+   312→                        onClick={() => setThumbSize(ts.id)}
+   313→                        className={cn(
+   314→                          'rounded-md border px-3 py-2 text-xs font-medium transition-colors',
+   315→                          thumbSize === ts.id
+   316→                            ? 'border-primary bg-primary/5 text-primary'
+   317→                            : 'hover:bg-muted/40',
+   318→                        )}
+   319→                      >
+   320→                        {ts.label}
+   321→                        <span className="block text-[10px] text-muted-foreground">{ts.px}×{ts.px}px</span>
+   322→                      </button>
+   323→                    ))}
+   324→                  </div>
+   325→                </div>
+   326→                <p className="rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
+   327→                  Thumbnails are generated on the fly with sharp: white background, aspect
+   328→                  ratio preserved, JPEG quality 80. Original images are never embedded —
+   329→                  keeping 1,000+ product exports a manageable file size.
+   330→                </p>
+   331→              </CardContent>
+   332→            </Card>
+   333→          )}
+   334→
+   335→          {/* Filters */}
+   336→          <Card>
+   337→            <CardHeader>
+   338→              <CardTitle className="text-base">{selectedMode.hasImages ? '3' : '2'}. Product filters</CardTitle>
+   339→            </CardHeader>
+   340→            <CardContent className="space-y-4">
+   341→              <div>
+   342→                <Label className="text-xs">Search</Label>
+   343→                <Input
+   344→                  className="mt-1.5"
+   345→                  placeholder="Name, ND, barcode, item code…"
+   346→                  value={filters.search}
+   347→                  onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
+   348→                />
+   349→              </div>
+   350→              <div className="grid gap-4 sm:grid-cols-2">
+   351→                <div>
+   352→                  <Label className="text-xs">Min price (KWD)</Label>
+   353→                  <Input
+   354→                    type="number"
+   355→                    step="0.001"
+   356→                    className="mt-1.5"
+   357→                    value={filters.minPrice}
+   358→                    onChange={(e) => setFilters((f) => ({ ...f, minPrice: e.target.value }))}
+   359→                  />
+   360→                </div>
+   361→                <div>
+   362→                  <Label className="text-xs">Max price (KWD)</Label>
+   363→                  <Input
+   364→                    type="number"
+   365→                    step="0.001"
+   366→                    className="mt-1.5"
+   367→                    value={filters.maxPrice}
+   368→                    onChange={(e) => setFilters((f) => ({ ...f, maxPrice: e.target.value }))}
+   369→                  />
+   370→                </div>
+   371→              </div>
+   372→              <div>
+   373→                <Label className="text-xs">Country of origin</Label>
+   374→                <div className="mt-1.5">
+   375→                  <ComboboxSingle
+   376→                    options={COUNTRIES}
+   377→                    extraValues={[filters.country]}
+   378→                    value={filters.country}
+   379→                    onChange={(v) => setFilters((f) => ({ ...f, country: v }))}
+   380→                    placeholder="All countries"
+   381→                  />
+   382→                </div>
+   383→              </div>
+   384→              <DeptCategoryRow filters={filters} setFilters={setFilters} />
+   385→              <div className="grid gap-4 sm:grid-cols-2">
+   386→                <div>
+   387→                  <Label className="text-xs">Created from</Label>
+   388→                  <Input
+   389→                    type="date"
+   390→                    className="mt-1.5"
+   391→                    value={filters.createdFrom}
+   392→                    onChange={(e) => setFilters((f) => ({ ...f, createdFrom: e.target.value }))}
+   393→                  />
+   394→                </div>
+   395→                <div>
+   396→                  <Label className="text-xs">Created to</Label>
+   397→                  <Input
+   398→                    type="date"
+   399→                    className="mt-1.5"
+   400→                    value={filters.createdTo}
+   401→                    onChange={(e) => setFilters((f) => ({ ...f, createdTo: e.target.value }))}
+   402→                  />
+   403→                </div>
+   404→              </div>
+   405→              <div className="flex flex-wrap gap-4">
+   406→                <label className="flex cursor-pointer items-center gap-2 text-sm">
+   407→                  <Checkbox
+   408→                    checked={filters.inStockOnly}
+   409→                    onCheckedChange={(v) =>
+   410→                      setFilters((f) => ({ ...f, inStockOnly: v === true, outOfStockOnly: false }))
+   411→                    }
+   412→                  />
+   413→                  In stock only
+   414→                </label>
+   415→                <label className="flex cursor-pointer items-center gap-2 text-sm">
+   416→                  <Checkbox
+   417→                    checked={filters.outOfStockOnly}
+   418→                    onCheckedChange={(v) =>
+   419→                      setFilters((f) => ({ ...f, outOfStockOnly: v === true, inStockOnly: false }))
+   420→                    }
+   421→                  />
+   422→                  Out of stock only
+   423→                </label>
+   424→              </div>
+   425→            </CardContent>
+   426→          </Card>
+   427→        </div>
+   428→
+   429→        {/* Right: summary + run */}
+   430→        <div className="space-y-5">
+   431→          <Card className="lg:sticky lg:top-20">
+   432→            <CardHeader>
+   433→              <CardTitle className="text-base">Summary</CardTitle>
+   434→            </CardHeader>
+   435→            <CardContent className="space-y-3 text-sm">
+   436→              <Row label="Mode" value={selectedMode.name} />
+   437→              <Row
+   438→                label="Images"
+   439→                value={
+   440→                  selectedMode.hasImages
+   441→                    ? IMAGE_MODES.find((i) => i.id === effectiveImageMode)!.label
+   442→                    : 'None (data-only)'
+   443→                }
+   444→              />
+   445→              {selectedMode.hasImages && (
+   446→                <Row
+   447→                  label="Thumbnail"
+   448→                  value={`${THUMB_SIZES.find((t) => t.id === thumbSize)!.label} (${THUMB_SIZES.find((t) => t.id === thumbSize)!.px}px)`}
+   449→                />
+   450→              )}
+   451→              <Row label="Filters" value={describeFilters(filters)} />
+   452→              <Button
+   453→                variant="outline"
+   454→                className="w-full gap-1.5"
+   455→                onClick={handlePreview}
+   456→                disabled={previewLoading}
+   457→              >
+   458→                {previewLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4" />}
+   459→                {previewLoading ? 'Estimating…' : 'Preview estimate'}
+   460→              </Button>
+   461→              {preview && (
+   462→                <div className="space-y-2 rounded-md border bg-muted/30 p-3">
+   463→                  <Row label="Products selected" value={preview.productCount.toLocaleString()} />
+   464→                  <Row label="Images included" value={preview.imagesIncluded ? `Yes (${preview.imageCount})` : 'No'} />
+   465→                  {preview.imagesIncluded && (
+   466→                    <Row label="Thumbnail" value={`${preview.thumbnailPx}×${preview.thumbnailPx}px`} />
+   467→                  )}
+   468→                  <Row label="Est. file size" value={preview.estimatedFileSizeLabel} />
+   469→                  <Row label="Est. time" value={preview.estimatedTimeLabel} />
+   470→                </div>
+   471→              )}
+   472→              <Button
+   473→                className="w-full gap-1.5"
+   474→                onClick={handleCreate}
+   475→                disabled={creating}
+   476→              >
+   477→                {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+   478→                {creating ? 'Starting…' : 'Generate export'}
+   479→              </Button>
+   480→              <p className="text-xs text-muted-foreground">
+   481→                Runs in the background. Progress appears in the history below — you can
+   482→                continue working while it builds.
+   483→              </p>
+   484→            </CardContent>
+   485→          </Card>
+   486→        </div>
+   487→      </div>
+   488→
+   489→      {/* History */}
+   490→      <Card>
+   491→        <CardHeader className="pb-3">
+   492→          <div className="flex items-center justify-between">
+   493→            <CardTitle className="text-base">Export history</CardTitle>
+   494→            <Button variant="ghost" size="sm" className="gap-1.5" onClick={fetchJobs}>
+   495→              <RotateCw className="h-3.5 w-3.5" />
+   496→              Refresh
+   497→            </Button>
+   498→          </div>
+   499→        </CardHeader>
+   500→        <CardContent>
+   501→          {loadingJobs ? (
+   502→            <Skeleton className="h-40 w-full" />
+   503→          ) : jobs.length === 0 ? (
+   504→            <p className="py-10 text-center text-sm text-muted-foreground">
+   505→              No exports yet. Configure a mode above and click “Generate export”.
+   506→            </p>
+   507→          ) : (
+   508→            <div className="overflow-x-auto">
+   509→              <Table>
+   510→                <TableHeader>
+   511→                  <TableRow className="bg-muted/40">
+   512→                    <TableHead>Status</TableHead>
+   513→                    <TableHead>Mode</TableHead>
+   514→                    <TableHead>Progress</TableHead>
+   515→                    <TableHead>File</TableHead>
+   516→                    <TableHead>Created</TableHead>
+   517→                    <TableHead className="text-right">Actions</TableHead>
+   518→                  </TableRow>
+   519→                </TableHeader>
+   520→                <TableBody>
+   521→                  {jobs.map((job) => (
+   522→                    <JobRow key={job.id} job={job} onDelete={() => handleDelete(job.id)} />
+   523→                  ))}
+   524→                </TableBody>
+   525→              </Table>
+   526→            </div>
+   527→          )}
+   528→        </CardContent>
+   529→      </Card>
+   530→    </div>
+   531→  )
+   532→}
+   533→
+   534→function Row({ label, value }: { label: string; value: string }) {
+   535→  return (
+   536→    <div className="flex items-start justify-between gap-3">
+   537→      <span className="text-muted-foreground">{label}</span>
+   538→      <span className="text-right font-medium">{value}</span>
+   539→    </div>
+   540→  )
+   541→}
+   542→
+   543→function describeFilters(f: FilterState): string {
+   544→  const parts: string[] = []
+   545→  if (f.departmentId) parts.push('dept filter')
+   546→  if (f.categoryId) parts.push('cat filter')
+   547→  if (f.search) parts.push(`"${f.search}"`)
+   548→  if (f.country) parts.push(f.country)
+   549→  if (f.minPrice) parts.push(`≥ ${f.minPrice} KWD`)
+   550→  if (f.maxPrice) parts.push(`≤ ${f.maxPrice} KWD`)
+   551→  if (f.inStockOnly) parts.push('in stock')
+   552→  if (f.outOfStockOnly) parts.push('out of stock')
+   553→  return parts.length ? parts.join(' · ') : 'All products'
+   554→}
+   555→
+   556→function JobRow({ job, onDelete }: { job: ExportJobView; onDelete: () => void }) {
+   557→  const pct = job.totalProducts > 0 ? Math.round((job.processed / job.totalProducts) * 100) : 0
+   558→  return (
+   559→    <TableRow>
+   560→      <TableCell>
+   561→        <StatusBadge status={job.status} />
+   562→      </TableCell>
+   563→      <TableCell className="font-medium capitalize">{job.params.mode.replace('-', ' ')}</TableCell>
+   564→      <TableCell>
+   565→        {job.status === 'running' || job.status === 'pending' ? (
+   566→          <div className="flex items-center gap-2">
+   567→            <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
+   568→              <div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} />
+   569→            </div>
+   570→            <span className="text-xs tabular-nums text-muted-foreground">
+   571→              {job.processed}/{job.totalProducts || '…'}
+   572→            </span>
+   573→          </div>
+   574→        ) : job.status === 'completed' ? (
+   575→          <span className="text-xs text-muted-foreground">{job.totalProducts} products</span>
+   576→        ) : (
+   577→          <span className="text-xs text-destructive">failed</span>
+   578→        )}
+   579→      </TableCell>
+   580→      <TableCell>
+   581→        <div className="text-xs">
+   582→          <p className="max-w-[200px] truncate font-medium" title={job.fileName}>
+   583→            {job.fileName}
+   584→          </p>
+   585→          {job.fileSize > 0 && (
+   586→            <p className="text-muted-foreground">{formatBytes(job.fileSize)}</p>
+   587→          )}
+   588→        </div>
+   589→      </TableCell>
+   590→      <TableCell className="text-xs text-muted-foreground">{formatRelative(job.createdAt)}</TableCell>
+   591→      <TableCell className="text-right">
+   592→        <div className="flex justify-end gap-1">
+   593→          {job.status === 'completed' && (
+   594→            <Button asChild size="icon" variant="ghost" className="h-8 w-8">
+   595→              <a href={api.exportDownloadUrl(job.id)} download={job.fileName} aria-label="Download">
+   596→                <Download className="h-4 w-4" />
+   597→              </a>
+   598→            </Button>
+   599→          )}
+   600→          <Button
+   601→            size="icon"
+   602→            variant="ghost"
+   603→            className="h-8 w-8 text-muted-foreground hover:text-destructive"
+   604→            onClick={onDelete}
+   605→            aria-label="Delete"
+   606→          >
+   607→            <Trash2 className="h-4 w-4" />
+   608→          </Button>
+   609→        </div>
+   610→      </TableCell>
+   611→    </TableRow>
+   612→  )
+   613→}
+   614→
+   615→function StatusBadge({ status }: { status: ExportJobView['status'] }) {
+   616→  const map = {
+   617→    pending: { icon: Clock, label: 'Pending', cls: 'border-amber-200 bg-amber-50 text-amber-700' },
+   618→    running: { icon: Loader2, label: 'Running', cls: 'border-sky-200 bg-sky-50 text-sky-700' },
+   619→    completed: { icon: CheckCircle2, label: 'Completed', cls: 'border-emerald-200 bg-emerald-50 text-emerald-700' },
+   620→    failed: { icon: XCircle, label: 'Failed', cls: 'border-rose-200 bg-rose-50 text-rose-700' },
+   621→  } as const
+   622→  const m = map[status]
+   623→  const Icon = m.icon
+   624→  return (
+   625→    <Badge variant="outline" className={cn('gap-1 font-normal', m.cls)}>
+   626→      <Icon className={cn('h-3 w-3', status === 'running' && 'animate-spin')} />
+   627→      {m.label}
+   628→    </Badge>
+   629→  )
+   630→}
+   631→
+   632→function formatBytes(bytes: number): string {
+   633→  if (bytes === 0) return '0 B'
+   634→  const k = 1024
+   635→  const sizes = ['B', 'KB', 'MB', 'GB']
+   636→  const i = Math.floor(Math.log(bytes) / Math.log(k))
+   637→  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`
+   638→}
+   639→
+   640→/** Cascading Department → Category filter row for the export filters card. */
+   641→function DeptCategoryRow({
+   642→  filters,
+   643→  setFilters,
+   644→}: {
+   645→  filters: FilterState
+   646→  setFilters: React.Dispatch<React.SetStateAction<FilterState>>
+   647→}) {
+   648→  const [departments, setDepartments] = useState<{ id: string; name: string }[]>([])
+   649→  const [cats, setCats] = useState<{ id: string; name: string; departmentId: string }[]>([])
+   650→
+   651→  useEffect(() => {
+   652→    Promise.all([api.listDepartments(), api.listCategories(undefined, true)])
+   653→      .then(([d, c]) => {
+   654→        setDepartments(d.data.map((x) => ({ id: x.id, name: x.name })))
+   655→        setCats(c.data.map((x) => ({ id: x.id, name: x.name, departmentId: x.departmentId })))
+   656→      })
+   657→      .catch(() => {})
+   658→  }, [])
+   659→
+   660→  const availableCats = filters.departmentId
+   661→    ? cats.filter((c) => c.departmentId === filters.departmentId)
+   662→    : cats
+   663→
+   664→  return (
+   665→    <div className="grid gap-4 sm:grid-cols-2">
+   666→      <div>
+   667→        <Label className="text-xs">Department</Label>
+   668→        <Select
+   669→          value={filters.departmentId || 'all'}
+   670→          onValueChange={(v) =>
+   671→            setFilters((f) => ({ ...f, departmentId: v === 'all' ? '' : v, categoryId: '' }))
+   672→          }
+   673→        >
+   674→          <SelectTrigger className="mt-1.5">
+   675→            <SelectValue placeholder="All departments" />
+   676→          </SelectTrigger>
+   677→          <SelectContent>
+   678→            <SelectItem value="all">All departments</SelectItem>
+   679→            {departments.map((d) => (
+   680→              <SelectItem key={d.id} value={d.id}>
+   681→                {d.name}
+   682→              </SelectItem>
+   683→            ))}
+   684→          </SelectContent>
+   685→        </Select>
+   686→      </div>
+   687→      <div>
+   688→        <Label className="text-xs">Category</Label>
+   689→        <Select
+   690→          value={filters.categoryId || 'all'}
+   691→          onValueChange={(v) => setFilters((f) => ({ ...f, categoryId: v === 'all' ? '' : v }))}
+   692→        >
+   693→          <SelectTrigger className="mt-1.5">
+   694→            <SelectValue placeholder="All categories" />
+   695→          </SelectTrigger>
+   696→          <SelectContent>
+   697→            <SelectItem value="all">All categories</SelectItem>
+   698→            {availableCats.map((c) => (
+   699→              <SelectItem key={c.id} value={c.id}>
+   700→                {c.name}
+   701→              </SelectItem>
+   702→            ))}
+   703→          </SelectContent>
+   704→        </Select>
+   705→      </div>
+   706→    </div>
+   707→  )
+   708→}
+   709→

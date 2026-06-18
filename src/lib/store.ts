@@ -18,6 +18,9 @@ export type View =
   | 'categories'
   | 'brands'
   | 'warehouses'
+  | 'suppliers'
+  | 'purchase-orders'
+  | 'inventory'
   | 'review'
 
 interface AppState {

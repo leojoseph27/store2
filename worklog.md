@@ -346,3 +346,165 @@ Work Log:
 
 Stage Summary:
 - PIM converted to ecommerce-ready Product Master Database. 10 new models added (Brand, Warehouse, ProductVariant, VariantImage, VariantInventory, InventoryTransaction, AttributeGroup, Attribute, ProductAttributeValue, ProductRelationship, MediaAsset). Product expanded with brand link, full SEO fields, and 6 homepage merchandising flags. Full public ecommerce API layer (departments, categories, brands, products, products/[slug], related, filters) with publication rules enforced. Brands + Warehouses admin pages with full CRUD. Product editor enhanced with brand select, SEO section, and homepage flags. Architecture supports 50,000+ products and future ecommerce features (reviews, ratings, cart, orders) without schema redesign — all models are in place.
+
+---
+Task ID: 3
+Agent: suppliers-builder
+Task: Build Suppliers module API + admin page + seed
+
+Work Log:
+- Created API routes:
+  - `src/app/api/suppliers/route.ts`: GET (list suppliers with `_count.purchaseOrders`, optional `?withInactive=true`, ordered by name) + POST (create). Validates required name + email format. Normalizes website to `https://...` when no scheme. 409 on duplicate name, 400 on invalid email.
+  - `src/app/api/suppliers/[id]/route.ts`: GET (by id), PUT (partial update with name-uniqueness pre-check + email validation + website normalization), DELETE (cascade — `Supplier.purchaseOrders` is `onDelete: Cascade` per the Prisma schema, so all linked POs + their items are removed; response returns `{ success, cascaded: { purchaseOrders: N } }`).
+- Added 4 supplier methods to `src/lib/api-client.ts` after `deleteWarehouse` (before the excel section): `listSuppliers(withInactive)`, `createSupplier(input)`, `updateSupplier(id, input)`, `deleteSupplier(id)`. Added `Supplier` + `SupplierInput` to the existing type-import block at the top of the file.
+- Built `src/components/pim/suppliers-view.tsx` (followed the `departments-view.tsx` + `warehouses-view.tsx` + `brands-view.tsx` pattern):
+  - `'use client'` component, `Truck` icon in the header.
+  - Search input (filters by name / contact person / email / phone / country).
+  - Grid of supplier cards (1 col mobile → 3 cols desktop). Each card: name, country badge (MapPin), Disabled badge when inactive, contact person (User), phone (Phone), email (Mail, mailto link), website (Globe + ExternalLink), PO count footer (ClipboardList). Action row: toggle active / edit / delete.
+  - `SupplierDialog` (Add/Edit): name (required, red asterisk), contactPerson, phone, email, website (2-col grid), country via `ComboboxSingle` with `COUNTRIES` (supports "Add custom"), address (textarea), notes (textarea), active Switch. Dialog body scrolls (`max-h-[70vh] overflow-y-auto`).
+  - Delete confirmation `AlertDialog` dynamically mentions the cascade PO count when > 0.
+  - Toggle active calls `api.updateSupplier(id, { isActive: !s.isActive })`.
+  - Loading skeletons, empty state, and "no search matches" state.
+- Created `scripts/seed-suppliers.ts` (modeled on `seed-warehouses.ts`, idempotent — matches by `name` which is `@unique`). Seeds the 3 required suppliers with realistic website/address/notes:
+  - Al Jazeera Trading Co (Ahmed Hassan, +965 2222 3333, info@aljazeera-trading.com, Kuwait)
+  - Global Kitchen Supplies (John Smith, +86 755 1234 5678, sales@globalkitchen.cn, China)
+  - Euro Housewares Ltd (Marie Dubois, +33 1 4234 5678, contact@eurohousewares.fr, France)
+- Did NOT modify `page.tsx`, `sidebar.tsx`, `topbar.tsx`, or `store.ts` (per task instructions).
+
+Verification:
+- Ran `bun run db:generate` to regenerate the Prisma client — the dev server's cached PrismaClient predated the Supplier model, so the first request returned 500 `Cannot read properties of undefined (reading 'findMany')`. After regeneration + dev server restart, all routes work.
+- Ran the seed script: `Done. 3 created, 0 updated. 3 supplier(s) in DB.` Re-run: `0 created, 3 updated` (idempotent).
+- `bun run lint` clean (no errors, no warnings).
+- curl tests: GET list → 200 (3 suppliers, PO counts 0); GET active-only → 200 (3 active); POST create → 201 (website normalized to https://); POST duplicate name → 409; POST invalid email → 400; GET by id → 200; PUT rename + isActive:false → 200; DELETE → 200 `{success:true,cascaded:{purchaseOrders:0}}`.
+- dev.log shows all 200/201/400/409 responses, no runtime errors.
+
+Stage Summary:
+- Suppliers module complete and verified end-to-end. API (list/create/get/update/delete with cascade), admin page (cards + search + ComboboxSingle country dialog + delete confirmation + active toggle), and seed script all working. 3 sample suppliers in the DB. Lint clean. The main agent still needs to wire `'suppliers'` into the store + sidebar + page.tsx (intentionally not touched). Detailed work record in `/agent-ctx/3-suppliers-builder.md`.
+
+---
+Task ID: 5
+Agent: inventory-builder
+Task: Build Inventory operations API + admin page (ledger, transfers, adjustments, dashboard)
+
+Work Log:
+- Created 5 API routes under src/app/api/inventory/:
+  - transactions/route.ts (GET): ledger list with optional ?type=, ?warehouseId=, ?productId= filters and ?page= + ?pageSize= (default 50, max 200; ?limit= supported as pageSize alias for back-compat). Joins product + variant + warehouse names so the UI can render without N+1. Returns { data, total, page, pageSize }.
+  - adjust/route.ts (POST): records a manual adjustment. Body { productId, variantId?, warehouseId, type: 'adjustment'|'damage'|'return', quantityChanged (signed, non-zero), reason (required), notes?, user? }. Delegates to recordTransaction() from src/lib/inventory.ts. Surfaces "Insufficient stock" as 409.
+  - transfers/route.ts (GET + POST): GET returns list with from/to warehouse names + itemCount. POST auto-generates transferNumber via generateReferenceNumber('TRF'), validates non-empty items + non-equal warehouses + warehouse existence, creates with status 'draft' and nested items.
+  - transfers/[id]/route.ts (GET + PUT): GET returns single transfer with items. PUT updates status (and optionally notes). When status → 'completed', calls transferStock() for each item FIRST (so a failure leaves the transfer in its prior state), then sets completedDate. Guards against completing an already-completed / cancelled / empty transfer (409 / 400 respectively). Insufficient-stock errors during transferStock propagate as 409.
+  - dashboard/route.ts (GET): returns InventoryDashboard. Uses computeInventoryValuation() for totalValue/totalUnits/byWarehouse. Aggregates VariantInventory per-product for lowStockCount (>0 and <=10), outOfStockCount (==0), and topStocked (top 5 by units, with value). Counts pendingPOs (PurchaseOrder status in sent|partially-received) and pendingTransfers (StockTransfer status in draft|pending|approved) via count queries. Returns last 10 ledger rows with product/warehouse names as recentTransactions.
+- Schema gap discovered & worked around: StockTransferItem has no FK relations to Product / ProductVariant in the Prisma schema, so the transfer API routes fetch product/variant names via separate db.product.findMany / db.productVariant.findMany calls instead of using `include`. If a future agent adds the relations, the include form would be cleaner.
+- Added inventory API methods to src/lib/api-client.ts (placed after suppliers section, before excel section — no PO methods exist in the file yet): listInventoryTransactions, recordAdjustment, listStockTransfers, getStockTransfer, createStockTransfer, updateStockTransfer, completeStockTransfer, inventoryDashboard. Imported InventoryDashboard, InventoryTransaction, StockTransfer, StockTransferItem from './types' (added to the existing type-import block).
+- Built src/components/pim/inventory-view.tsx ('use client') following review-queue.tsx + export-center.tsx patterns:
+  - Top: 4 stat cards (Inventory Value KWD via formatPrice, Total Units, Low Stock count, Out of Stock count) with tone-coded icon tiles (emerald/sky/amber/rose).
+  - "Stock by Warehouse" card: horizontal progress bars (width % = warehouse units / max-units) with units + value labels per warehouse.
+  - Pending Transfers + Pending POs mini-stats row.
+  - "Top Stocked Products" table (top 5).
+  - Tabs (Ledger / Transfers / Adjustments):
+    - Ledger tab: filterable (type + warehouse) paginated table — date (relative), product (with variant name sub-line), warehouse, type badge (color-coded per type), qty before → after with signed change chip, reason/reference, user. Sticky header inside scrollable container.
+    - Transfers tab: list with transferNumber, route (from → to), status badge, item count, date, "Complete" button for non-terminal statuses. "New Transfer" dialog with from/to warehouse selects (to-list filters out the selected from), dynamic items list (product select + qty + remove, add-item button), notes. TransferDetailDialog shows all items + Complete button.
+    - Adjustments tab: form with product select, warehouse select, type select (adjustment/damage/return with smart sign defaults), direction toggle (Add/Remove), quantity input with live "Recorded as ±N" hint, required reason, optional notes, save button.
+  - Uses lucide-react icons: Warehouse, ArrowLeftRight, ClipboardList, TrendingUp, AlertTriangle, PackageX, Plus, RefreshCw, ArrowRight, ArrowDownToLine, ArrowUpFromLine, Trash2, Package, CheckCircle2, Clock, Loader2. Toasts via sonner. formatPrice / formatNumber / formatRelative from @/lib/format. cn from @/lib/utils.
+- Did NOT modify page.tsx, sidebar.tsx, topbar.tsx, or store.ts per the task constraints (main agent will wire the inventory view).
+- Verification (curl):
+  - GET /api/inventory/transactions?limit=5 → 200 with { data, total, page, pageSize }.
+  - GET /api/inventory/dashboard → 200 with all InventoryDashboard fields populated (recentTransactions returns latest ledger row with names).
+  - POST /api/inventory/adjust +10 → 201 { transactionId, quantityBefore, quantityChanged, quantityAfter }.
+  - POST /api/inventory/adjust removing more than on-hand → 409 { error: "Insufficient stock: …" }.
+  - POST /api/inventory/transfers → 201 with auto-generated transferNumber (TRF-XXXX-XXXX), status 'draft', items enriched with productName.
+  - GET /api/inventory/transfers/{id} → 200 with full transfer + items.
+  - PUT /api/inventory/transfers/{id} status=pending → 200, no completedDate.
+  - PUT /api/inventory/transfers/{id} status=completed with insufficient source stock → 409 (transferStock throws, transfer stays in prior status — verified).
+  - GET /api/inventory/transfers → 200 with itemCount + from/to warehouse names.
+- Lint: `bun run lint` → 0 errors, 0 warnings (clean).
+
+Stage Summary:
+- Inventory Operations module complete. 5 API routes (transactions ledger, adjust, transfers list+create, transfers detail+status-update, dashboard) all verified via curl with proper 200/201/409 responses. Stock movements flow exclusively through recordTransaction() / transferStock() so the immutable ledger stays the single source of truth. Transfers move stock only when status is advanced to 'completed', and a failed transfer (insufficient stock) leaves the transfer and the ledger untouched. Dashboard exposes valuation, low/out-of-stock counts, pending POs/transfers, recent transactions, and top-stocked products. Admin page (src/components/pim/inventory-view.tsx) renders 4 stat cards, warehouse bars, top-stocked table, and 3 tabs (Ledger / Transfers / Adjustments) with full create/complete flows. API client methods wired. Did not touch page.tsx/sidebar.tsx/topbar.tsx/store.ts — main agent will wire the inventory view into the sidebar + store + page. Lint clean. Ready for integration.
+
+---
+Task ID: 4
+Agent: po-builder
+Task: Build Purchase Orders module API + admin page + receiving
+
+Work Log:
+- Read prior worklog (Tasks all/rev6/3/2/7) to understand the project state. Found that the suppliers API and inventory ops library (`recordTransaction`, `generateReferenceNumber`) already exist, and other agents had already extended `src/lib/api-client.ts` with supplier + inventory methods.
+- Created API routes at `src/app/api/purchase-orders/`:
+  - `route.ts` GET: list POs with `supplier.name` + `_count.items`, optional `?status=` filter, ordered by orderDate desc then createdAt desc. POST: validates supplier + items + per-item productId/quantity/unitCost, verifies supplier exists, every product exists, and every variant (when provided) belongs to its declared product; computes subtotal = Σ(qty × unitCost), grandTotal = subtotal + tax + shipping − discount (with non-negative clamping on tax/shipping/discount); auto-generates poNumber via `generateReferenceNumber('PO')` → "PO-<timestamp36>-<rand4>"; creates the PO + nested items in one transaction.
+  - `[id]/route.ts` GET: single PO with items (incl. product name + primary image) + supplier contact info + `_count`. PUT: partial update of status (validated against the 5-status enum), notes (clearable), and expectedDeliveryDate (clearable). When status becomes 'received', automatically stamps `receivedDate = now()` if not already set. DELETE: 404 if not found; 409 if the PO is in 'received' or 'partially-received' status (preserves audit trail); otherwise cascades to items.
+  - `[id]/receive/route.ts` POST: receives `{warehouseId, items:[{itemId, receiveQty}]}`. Validates the PO is not cancelled or already-received, the warehouse exists, every item belongs to the PO, receiveQty is a positive number, and receiveQty does not exceed the remaining qty (qty − receivedQty). For each item calls `recordTransaction({productId, variantId, warehouseId, type:'stock-in', quantityChanged:receiveQty, reason:'PO receipt', referenceNumber:po.poNumber, notes:`PO ${po.poNumber} receipt`, user:'admin'})`, then `db.purchaseOrderItem.update({data:{receivedQty:{increment:receiveQty}}})`. After processing, reloads all items to decide the new status: every item fully received → 'received' + receivedDate=now(); any item has receivedQty > 0 → 'partially-received'; otherwise status unchanged. Returns the updated PO with items + supplier.
+- Added 6 PO methods to `src/lib/api-client.ts` between the inventory operations block and the excel block: `listPurchaseOrders(status?)`, `getPurchaseOrder(id)`, `createPurchaseOrder(input)`, `updatePurchaseOrder(id, input)`, `deletePurchaseOrder(id)`, `receivePurchaseOrder(id, warehouseId, items[])`. Added `PurchaseOrder` + `PurchaseOrderInput` to the type-import block at the top of the file (the Supplier/Warehouse/InventoryDashboard types were already imported by a prior agent). Followed the existing `fetch().then(handle)` pattern.
+- Built `src/components/pim/purchase-orders-view.tsx` ('use client') following the review-queue + export-center patterns:
+  - Header: status filter dropdown (All + 5 statuses) + refresh button + "New PO" button.
+  - 4 stat cards: Total POs, Open value (sum of grandTotal for sent/partially-received), Awaiting receipt count, Fully received count.
+  - Table: PO Number (mono), Supplier, Status badge, Order Date, Expected Date, Grand Total, Items count, Actions (view + delete). Row click opens detail dialog.
+  - Status badges with the exact colour spec: draft=slate, sent=sky, partially-received=amber, received=emerald, cancelled=rose.
+  - CreatePODialog: supplier select, expected delivery date, notes textarea, dynamic items list (add/remove rows with product select, optional variant select that filters by the chosen product, qty, unit cost, computed line total), tax/shipping/discount inputs, live subtotal + grand total display. Loads suppliers via `api.listSuppliers()` and products via `api.listProducts({pageSize:200})` when the dialog opens.
+  - PODetailDialog: opens when a row is clicked; shows meta tiles (order/expected/received dates + created by), a status changer card (dropdown + Apply button → PUT), an items table with Ordered/Received/Remaining/Unit Cost/Line Total columns, totals card, notes card, and a "Receive Stock" button (hidden when status is cancelled or received).
+  - ReceiveDialog: warehouse select, per-item quantity inputs (pre-filled with remaining qty), live total-units-to-receive counter, validation for over-receive (red border + disabled button), calls `api.receivePurchaseOrder(id, warehouseId, items[])`. After success, refetches the detail PO and the list.
+  - AlertDialog for delete confirmation.
+  - Uses shadcn/ui: Card, Button, Input, Label, Badge, Skeleton, Textarea, Select, Dialog, Table, AlertDialog. lucide-react: ShoppingCart, Package, Plus, Trash2, Loader2, RefreshCw, Eye, PackageCheck, Calendar, X, ChevronRight, StickyNote. sonner for toasts. `formatPrice` + `formatDate` from `@/lib/format`. `cn` from `@/lib/utils`.
+  - Long lists wrapped in `max-h-[70vh] overflow-y-auto` for scroll; tables wrapped in `overflow-x-auto`.
+- Did NOT modify page.tsx, sidebar.tsx, topbar.tsx, or store.ts per the task constraints — the main agent will wire the view (suggested store view id: `'purchase-orders'`; suggested sidebar entry: "Purchase Orders" with ShoppingCart icon).
+- Fixed a Prisma `orderBy` error: `PurchaseOrderItem` has no `createdAt` field (only `id`), so changed all 4 occurrences of `orderBy: { createdAt: 'asc' }` in the PO routes to `orderBy: { id: 'asc' }` to keep deterministic line ordering.
+- Verification (curl end-to-end):
+  - POST /api/purchase-orders with supplier + 2 items + tax=5 + shipping=10 + discount=2 → 201, poNumber "PO-MQJHFZ9Y-YMC7", subtotal=325, grandTotal=338 (325 + 5 + 10 − 2 = 338) ✓
+  - GET /api/purchase-orders → 200 with supplierName + _count.items ✓
+  - GET /api/purchase-orders?status=received → 200 returns only matching POs ✓
+  - PUT /api/purchase-orders/[id] {status:'sent'} → 200 ✓
+  - POST /api/purchase-orders/[id]/receive partial (5 of 5 + 4 of 10) → 200, status='partially-received', receivedDate=null ✓
+  - POST /api/purchase-orders/[id]/receive completing remaining (6 of 10) → 200, status='received', receivedDate=now ✓
+  - Inventory ledger confirmed: 3 stock-in transactions written with referenceNumber=po.poNumber, reason='PO receipt', user='admin', quantityBefore/Changed/After all correct ✓
+  - DELETE /api/purchase-orders/[received PO id] → 409 "Cannot delete a PO that has already received stock" ✓
+  - POST /receive against cancelled PO → 400 "Cannot receive against a cancelled PO" ✓
+  - POST /receive against already-received PO → 400 "This PO is already fully received" ✓
+  - POST /receive with over-receive qty → 400 "Line 1: cannot receive 5 — only 3 remaining for …" ✓
+  - POST /receive with item not in PO → 400 "Line 1: item does not belong to this PO" ✓
+  - POST /receive with non-existent warehouse → 404 "Warehouse not found" ✓
+  - POST /api/purchase-orders with empty items → 400 "At least one line item is required" ✓
+  - POST /api/purchase-orders with missing supplier → 400 "Supplier is required" ✓
+  - POST /api/purchase-orders with non-existent supplier → 404 "Supplier not found" ✓
+- Lint: `bun run lint` → 0 errors, 0 warnings (clean). dev.log shows all PO endpoints returning 200/201/400/404/409 appropriately after the orderBy fix; no internal errors.
+
+Stage Summary:
+- Purchase Orders module complete. Full CRUD API at /api/purchase-orders (list with supplier + item counts, create with auto poNumber + computed totals, get-by-id with items + product names + supplier, partial update of status/notes/dates with auto-receivedDate stamping, delete with stock-received guardrail) plus a dedicated /api/purchase-orders/[id]/receive endpoint that flows each receipt through `recordTransaction()` (immutable ledger) and auto-promotes the PO status from draft/sent → partially-received → received. Admin page (`src/components/pim/purchase-orders-view.tsx`) renders a stat-card header + filterable table (PO Number/Supplier/Status badge/Order Date/Expected/Grand Total/Items/Actions) with the exact badge colour spec (draft=slate, sent=sky, partially-received=amber, received=emerald, cancelled=rose), a New PO dialog with dynamic line items + live totals, a detail dialog showing items with received-vs-remaining quantities and a status changer, and a Receive Stock dialog with warehouse select + per-item qty inputs that call the receive endpoint. All validation paths verified via curl (200/201/400/404/409). Lint clean. Ready for the main agent to wire the view into the sidebar/topbar/store/page.tsx (suggested view id: 'purchase-orders').
+
+---
+Task ID: 8
+Agent: main
+Task: Build Inventory Operations, Purchase Orders & Stock Control System
+
+Work Log:
+- Schema: added 6 new models for inventory operations:
+  - Supplier (name, contactPerson, phone, email, website, address, country, notes, isActive)
+  - PurchaseOrder (poNumber, supplierId, status, dates, subtotal/tax/shipping/discount/grandTotal, notes)
+  - PurchaseOrderItem (purchaseOrderId, productId, variantId, quantity, receivedQty, unitCost)
+  - StockTransfer (transferNumber, fromWarehouseId, toWarehouseId, status, dates, notes)
+  - StockTransferItem (stockTransferId, productId, variantId, quantity)
+  - ReorderLevel (productId, variantId, warehouseId, minStock, reorderQty, maxStock)
+  - Added back-relations to Product (purchaseOrderItems) and Warehouse (transfersFrom/transfersTo)
+- Created src/lib/inventory.ts: core inventory operations library
+  - recordTransaction(): the ONLY function that mutates VariantInventory. Reads current stock, computes before/changed/after, writes immutable InventoryTransaction ledger row, upserts VariantInventory. Prevents negative stock for stock-out/damage/transfer.
+  - transferStock(): creates two linked ledger entries (out from source, in to destination)
+  - computeInventoryValuation(): sums VariantInventory × variant price across warehouses
+  - generateReferenceNumber(): unique sequential reference generator
+- types.ts: added Supplier, SupplierInput, PurchaseOrder, PurchaseOrderItem, PurchaseOrderInput, StockTransfer, StockTransferItem, InventoryDashboard interfaces
+- Suppliers module (subagent): API CRUD, admin page (cards with contact/country/PO count, Add/Edit dialog with country combobox, delete, toggle), seed (3 suppliers: Al Jazeera Trading/Kuwait, Global Kitchen Supplies/China, Euro Housewares/France)
+- Purchase Orders module (subagent): API CRUD + receive endpoint. PO creation auto-generates poNumber, computes subtotal/grandTotal. Receive endpoint increments receivedQty, calls recordTransaction for stock-in, updates PO status to partially-received/received. Admin page with stat cards, PO table with status badges, New PO dialog with dynamic items, receive dialog.
+- Inventory module (subagent): 
+  - API: transactions list (paginated ledger with filters), adjust endpoint, transfers CRUD + complete (calls transferStock), dashboard endpoint (valuation, low/out stock counts, pending POs/transfers, recent transactions, top stocked)
+  - Admin page: 4 stat cards (value/units/low/out), Stock by Warehouse bars, top stocked table, tabs for Ledger/Transfers/Adjustments
+- Product API: added variant creation to POST (create) and PUT (update) routes — variants are now saved with their images. PUT replaces variants atomically (delete + recreate).
+- Sidebar: added Inventory (ClipboardList), Suppliers (Truck), Purchase Orders (ShoppingCart) nav items. Store: added 'suppliers', 'purchase-orders', 'inventory' views. Topbar + page.tsx: wired all 3 views.
+- End-to-end inventory flow verified (curl):
+  1. Created a variant on Espresso Machine (Standard, SKU ESP-STD-001, price 165 KWD) via product update
+  2. Created a PO (100 units @ 150 KWD, shipping 10 → grandTotal 15010 KWD)
+  3. Received 50 units → PO status became 'partially-received', receivedQty=50
+  4. Inventory dashboard: totalValue=8250 KWD (50×165), totalUnits=50, byWarehouse=[(Shuwaikh Showroom, 50, 8250)], 6 recent transactions
+- UI verified (Agent Browser + VLM):
+  - Inventory page: stat cards, Stock by Warehouse, Ledger/Transfers/Adjustments tabs all confirmed
+  - Suppliers page: 3 supplier cards with contact/country/PO count + Add button confirmed
+  - Purchase Orders page: stat cards, PO table with status badges, New PO button + status filter confirmed
+- Lint clean. dev.log shows all 200 responses, no errors.
+
+Stage Summary:
+- Operational inventory management system complete. 6 new models (Supplier, PurchaseOrder, PurchaseOrderItem, StockTransfer, StockTransferItem, ReorderLevel). Core inventory operations library enforces audit trail — all stock changes go through recordTransaction which writes immutable ledger entries. Full PO workflow (create → send → receive stock → auto inventory transactions). Stock transfers between warehouses with approval + completion. Inventory adjustments (damage/loss/correction/return) with mandatory reason. Inventory dashboard with valuation, stock-by-warehouse, low/out alerts, recent activity. Suppliers module with full CRUD. All integrated with existing Product/Variant/Warehouse/InventoryTransaction tables. Architecture supports the full audit trail requirement: every stock change has a ledger entry with before/after quantities, reason, reference, and user.

@@ -224,6 +224,22 @@ export async function POST(req: NextRequest) {
             })),
           }
         : undefined,
+      variants: input.variants?.length
+        ? {
+            create: input.variants.map((v, i) => ({
+              name: v.name,
+              sku: v.sku ?? null,
+              barcode: v.barcode ?? null,
+              price: v.price ?? null,
+              length: v.length ?? null,
+              width: v.width ?? null,
+              height: v.height ?? null,
+              weight: v.weight ?? null,
+              isActive: v.isActive ?? true,
+              sortOrder: v.sortOrder ?? i,
+            })),
+          }
+        : undefined,
     },
     include: productFullInclude,
   })

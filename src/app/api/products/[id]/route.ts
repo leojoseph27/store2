@@ -79,6 +79,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
   await db.productMaterial.deleteMany({ where: { productId: id } })
   await db.productAdditionalInfo.deleteMany({ where: { productId: id } })
   await db.productImage.deleteMany({ where: { productId: id } })
+  // Replace variants (their images + inventory cascade on delete).
+  await db.productVariant.deleteMany({ where: { productId: id } })
 
   const updated = await db.product.update({
     where: { id },
@@ -146,6 +148,31 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
               thumbUrl: img.thumbUrl ?? null,
               isPrimary: img.isPrimary ?? i === 0,
               sortOrder: img.sortOrder ?? i,
+            })),
+          }
+        : undefined,
+      variants: input.variants?.length
+        ? {
+            create: input.variants.map((v, i) => ({
+              name: v.name,
+              sku: v.sku ?? null,
+              barcode: v.barcode ?? null,
+              price: v.price ?? null,
+              length: v.length ?? null,
+              width: v.width ?? null,
+              height: v.height ?? null,
+              weight: v.weight ?? null,
+              isActive: v.isActive ?? true,
+              sortOrder: v.sortOrder ?? i,
+              images: v.images?.length
+                ? {
+                    create: v.images.map((vi, j) => ({
+                      imageUrl: vi.imageUrl,
+                      isPrimary: vi.isPrimary ?? j === 0,
+                      sortOrder: vi.sortOrder ?? j,
+                    })),
+                  }
+                : undefined,
             })),
           }
         : undefined,

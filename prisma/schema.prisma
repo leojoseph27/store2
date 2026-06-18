@@ -114,6 +114,7 @@ model Product {
   inventoryTransactions InventoryTransaction[]
   relationshipsFrom ProductRelationship[] @relation("FromProduct")
   relationshipsTo   ProductRelationship[] @relation("ToProduct")
+  purchaseOrderItems PurchaseOrderItem[]
 
   @@index([productName])
   @@index([ndNumber])
@@ -264,6 +265,8 @@ model Warehouse {
 
   variantInventory   VariantInventory[]
   inventoryTransactions InventoryTransaction[]
+  transfersFrom StockTransfer[] @relation("TransferFrom")
+  transfersTo   StockTransfer[] @relation("TransferTo")
 
   @@index([code])
 }
@@ -441,5 +444,123 @@ model MediaAsset {
 
   @@index([entityType, entityId])
   @@index([fileType])
+}
+
+// ===========================================================================
+// Inventory operations, suppliers & purchase orders
+// ===========================================================================
+
+// ----- Supplier management -----------------------------------------------
+model Supplier {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  contactPerson String?
+  phone        String?
+  email        String?
+  website      String?
+  address      String?
+  country      String?
+  notes        String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  purchaseOrders PurchaseOrder[]
+
+  @@index([name])
+}
+
+// ----- Purchase orders ---------------------------------------------------
+model PurchaseOrder {
+  id                String   @id @default(cuid())
+  poNumber          String   @unique
+  supplierId        String
+  status            String   @default("draft") // draft | sent | partially-received | received | cancelled
+  orderDate         DateTime @default(now())
+  expectedDeliveryDate DateTime?
+  receivedDate      DateTime?
+  subtotal          Float    @default(0)
+  tax               Float    @default(0)
+  shipping          Float    @default(0)
+  discount          Float    @default(0)
+  grandTotal        Float    @default(0)
+  notes             String?
+  createdBy         String   @default("admin")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  supplier Supplier             @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  items    PurchaseOrderItem[]
+
+  @@index([supplierId])
+  @@index([status])
+  @@index([orderDate])
+}
+
+model PurchaseOrderItem {
+  id           String  @id @default(cuid())
+  purchaseOrderId String
+  productId    String
+  variantId    String?
+  quantity     Int     @default(0)
+  receivedQty  Int     @default(0)
+  unitCost     Float   @default(0)
+  productId_rel Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  purchaseOrder  PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseOrderId])
+  @@index([productId])
+}
+
+// Add relation from Product to PurchaseOrderItem
+// (Prisma requires back-relations; added on Product below via a mixin pattern
+//  — we use a separate relation field name to avoid clashing.)
+
+// ----- Stock transfers between warehouses -------------------------------
+model StockTransfer {
+  id              String   @id @default(cuid())
+  transferNumber  String   @unique
+  fromWarehouseId String
+  toWarehouseId   String
+  status          String   @default("draft") // draft | pending | approved | completed | cancelled
+  transferDate    DateTime @default(now())
+  completedDate   DateTime?
+  notes           String?
+  createdBy       String   @default("admin")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  fromWarehouse Warehouse @relation("TransferFrom", fields: [fromWarehouseId], references: [id], onDelete: Cascade)
+  toWarehouse   Warehouse @relation("TransferTo", fields: [toWarehouseId], references: [id], onDelete: Cascade)
+  items         StockTransferItem[]
+
+  @@index([fromWarehouseId])
+  @@index([toWarehouseId])
+  @@index([status])
+}
+
+model StockTransferItem {
+  id              String @id @default(cuid())
+  stockTransferId String
+  productId       String
+  variantId       String?
+  quantity        Int    @default(0)
+  stockTransfer   StockTransfer @relation(fields: [stockTransferId], references: [id], onDelete: Cascade)
+
+  @@index([stockTransferId])
+}
+
+// ----- Reorder levels (per product or variant) --------------------------
+model ReorderLevel {
+  id            String @id @default(cuid())
+  productId     String
+  variantId     String?
+  warehouseId   String?
+  minStock      Int    @default(0)
+  reorderQty    Int    @default(0)
+  maxStock      Int    @default(0)
+
+  @@unique([productId, variantId, warehouseId])
+  @@index([productId])
 }
 

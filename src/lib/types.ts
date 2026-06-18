@@ -180,6 +180,118 @@ export interface InventoryTransaction {
   warehouseName?: string
 }
 
+// ----- Suppliers, Purchase Orders, Inventory operations -----
+
+export interface Supplier {
+  id: string
+  name: string
+  contactPerson: string | null
+  phone: string | null
+  email: string | null
+  website: string | null
+  address: string | null
+  country: string | null
+  notes: string | null
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+  _count?: { purchaseOrders: number }
+}
+
+export interface SupplierInput {
+  name: string
+  contactPerson?: string | null
+  phone?: string | null
+  email?: string | null
+  website?: string | null
+  address?: string | null
+  country?: string | null
+  notes?: string | null
+  isActive?: boolean
+}
+
+export interface PurchaseOrder {
+  id: string
+  poNumber: string
+  supplierId: string
+  supplierName?: string
+  status: 'draft' | 'sent' | 'partially-received' | 'received' | 'cancelled'
+  orderDate: string
+  expectedDeliveryDate: string | null
+  receivedDate: string | null
+  subtotal: number
+  tax: number
+  shipping: number
+  discount: number
+  grandTotal: number
+  notes: string | null
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  items?: PurchaseOrderItem[]
+  _count?: { items: number }
+}
+
+export interface PurchaseOrderItem {
+  id?: string
+  purchaseOrderId?: string
+  productId: string
+  productName?: string
+  variantId?: string | null
+  variantName?: string
+  quantity: number
+  receivedQty: number
+  unitCost: number
+}
+
+export interface PurchaseOrderInput {
+  supplierId: string
+  expectedDeliveryDate?: string | null
+  notes?: string | null
+  tax?: number
+  shipping?: number
+  discount?: number
+  items: { productId: string; variantId?: string | null; quantity: number; unitCost: number }[]
+}
+
+export interface StockTransfer {
+  id: string
+  transferNumber: string
+  fromWarehouseId: string
+  toWarehouseId: string
+  fromWarehouseName?: string
+  toWarehouseName?: string
+  status: 'draft' | 'pending' | 'approved' | 'completed' | 'cancelled'
+  transferDate: string
+  completedDate: string | null
+  notes: string | null
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  items?: StockTransferItem[]
+}
+
+export interface StockTransferItem {
+  id?: string
+  stockTransferId?: string
+  productId: string
+  productName?: string
+  variantId?: string | null
+  quantity: number
+}
+
+export interface InventoryDashboard {
+  totalValue: number
+  totalUnits: number
+  byWarehouse: { id: string; name: string; code: string; units: number; value: number }[]
+  lowStockCount: number
+  outOfStockCount: number
+  pendingPOs: number
+  pendingTransfers: number
+  recentTransactions: InventoryTransaction[]
+  topStocked: { productId: string; productName: string; totalUnits: number; value: number }[]
+}
+
 export interface Product {
   id: string
   sr: number | null
