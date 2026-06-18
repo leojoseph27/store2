@@ -7,6 +7,7 @@ import { DashboardView } from '@/components/pim/dashboard-view'
 import { ProductsView } from '@/components/pim/products-view'
 import { ProductEditor } from '@/components/pim/product-editor'
 import { ImportView } from '@/components/pim/import-view'
+import { ExportCenter } from '@/components/pim/export-center'
 import { useApp } from '@/lib/store'
 
 export default function Home() {
@@ -24,6 +25,7 @@ export default function Home() {
             {view === 'products' && <ProductsView />}
             {view === 'editor' && <ProductEditor />}
             {view === 'import' && <ImportView />}
+            {view === 'exports' && <ExportCenter />}
           </main>
         </div>
       </div>

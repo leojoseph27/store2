@@ -138,4 +138,61 @@ export const api = {
         'images' in r ? r.images : [r],
       )
   },
+
+  // ----- export jobs (embedded-image workbooks) -----
+  listExportJobs(): Promise<{ data: ExportJobView[] }> {
+    return fetch('/api/exports').then(handle)
+  },
+  createExport(
+    mode: ExportMode,
+    params: {
+      imageMode?: ImageMode
+      thumbnailSize?: ThumbnailSize
+      search?: string
+      ids?: string[]
+      inStockOnly?: boolean
+      outOfStockOnly?: boolean
+      minPrice?: number
+      maxPrice?: number
+      country?: string
+    },
+  ): Promise<ExportJobView> {
+    return fetch(`/api/exports/${mode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    }).then(handle)
+  },
+  getExportJob(id: string): Promise<ExportJobView> {
+    return fetch(`/api/exports/${id}`).then(handle)
+  },
+  exportDownloadUrl(id: string): string {
+    return `/api/exports/${id}/download`
+  },
+  deleteExportJob(id: string): Promise<{ success: boolean }> {
+    return fetch(`/api/exports?id=${encodeURIComponent(id)}`, { method: 'DELETE' }).then(handle)
+  },
+}
+
+export type ExportMode = 'standard' | 'catalog' | 'full-catalog' | 'advanced'
+export type ImageMode = 'none' | 'primary' | 'first3' | 'all'
+export type ThumbnailSize = 'small' | 'medium' | 'large'
+
+export interface ExportJobView {
+  id: string
+  mode: ExportMode
+  status: 'pending' | 'running' | 'completed' | 'failed'
+  fileName: string
+  fileSize: number
+  totalProducts: number
+  processed: number
+  error: string | null
+  params: {
+    mode: ExportMode
+    imageMode: ImageMode
+    thumbnailSize: ThumbnailSize
+    filters: Record<string, unknown>
+  }
+  createdAt: string
+  completedAt: string | null
 }

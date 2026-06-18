@@ -137,3 +137,19 @@ model ImportLog {
   status      String   @default("completed")
   createdAt   DateTime @default(now())
 }
+
+// Export jobs track every Excel export the operator runs, so the Export
+// Center can show history, progress and let users re-download a file.
+model ExportJob {
+  id            String   @id @default(cuid())
+  mode          String   // standard | catalog | full-catalog | advanced
+  fileName      String
+  fileSize      Int      @default(0)
+  totalProducts Int      @default(0)
+  processed     Int      @default(0)
+  status        String   @default("pending") // pending | running | completed | failed
+  error         String?
+  params        String   // JSON of filters + image options
+  createdAt     DateTime @default(now())
+  completedAt   DateTime?
+}

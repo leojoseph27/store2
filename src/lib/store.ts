@@ -8,7 +8,7 @@ import type { ProductListParams } from '@/lib/types'
 // keeps deep-link concerns out of the way while still letting us "go back"
 // from the editor to the list and remember list filters.
 
-export type View = 'dashboard' | 'products' | 'editor' | 'import'
+export type View = 'dashboard' | 'products' | 'editor' | 'import' | 'exports'
 
 interface AppState {
   view: View

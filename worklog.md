@@ -85,3 +85,41 @@ Work Log:
 
 Stage Summary:
 - All user revisions applied and verified. ND repeatable, barcode+itemcode unique, diameter+volume (cm/L) added, color/material/country are searchable dropdowns with manual-add, price in KWD (3-decimal fils). Final state: 12 products, all endpoints 200, lint clean, browser-verified.
+
+---
+Task ID: rev3
+Agent: main
+Task: Build enterprise Excel Export Engine with embedded product images
+
+Work Log:
+- Installed exceljs (xlsx/SheetJS can't embed images; exceljs embeds image buffers into xl/media/ inside the workbook zip).
+- Added ExportJob model to Prisma (id, mode, fileName, fileSize, totalProducts, processed, status, error, params, createdAt, completedAt). db:push + generate.
+- Built src/lib/export-engine.ts:
+  - loadProductsForExport (shared filter logic: search, ids, inStock/outOfStock, minPrice/maxPrice, country).
+  - generateThumbnail (sharp): fit contain on white background, centered, aspect preserved, JPEG q80, in-memory cache per (url,size).
+  - 4 workbook builders:
+    * buildStandardWorkbook — 1 sheet "Products", no images, columns: Name/ND/Barcode/Price/Stock/Country/ItemCode.
+    * buildCatalogWorkbook — 1 sheet, embedded 120px thumbnail in col A per product, row height auto.
+    * buildFullCatalogWorkbook — sheet1 Products (image + all fields incl. multi-value as line breaks) + sheet2 Features + sheet3 Specifications + sheet4 Applications + sheet5 Images (one row per child). Wrapped text, frozen header, autofilter, bold styled headers, borders.
+    * buildAdvancedCatalogWorkbook — Visual Catalog: Photo/Name/Arabic Description (RTL)/ND/Barcode/Price/Features/Specs/Stock with embedded image.
+  - Image modes: none / primary / first3 / all. Thumbnail sizes: small(80)/medium(120)/large(200).
+  - Multi-value fields joined with \n (not JSON/arrays), wrapText enabled, row height estimated from child count.
+  - Excel formatting: frozen header row, autofilter, bold colored headers, auto column widths, borders, consistent row heights, KWD 3-decimal price format.
+- Built src/lib/export-jobs.ts: in-memory + DB-backed job manager. createExportJob (fire-and-forget background run), getExportJob (live progress merge), listExportJobs, getExportFilePath, deleteExportJob. Files stored in exports/<id>.xlsx.
+- Fixed TDZ bug: onProgress callback referenced `total` before destructuring completed — switched to `knownTotal` accumulator.
+- API routes: GET/DELETE /api/exports, POST /api/exports/{standard,catalog,full-catalog,advanced}, GET /api/exports/[id] (status), GET /api/exports/[id]/download (stream xlsx). Shared _shared.ts validates imageMode/thumbnailSize/filters and forces imageMode=none for standard mode.
+- Extended api-client.ts with export job methods + ExportJobView/ImageMode/ThumbnailSize types. Added 'exports' view to store + 'Export Center' nav item in sidebar + topbar title.
+- Built src/components/pim/export-center.tsx: 4 mode cards, image-options section (4 image modes + 3 thumbnail sizes), filters (search/price/country combobox/in-stock/out-of-stock), sticky summary sidebar with Generate button, history table with live progress bars, status badges, download + delete actions. Auto-polls every 1.5s while any job is pending/running.
+- Verification (curl + Agent Browser):
+  - Catalog export: 12 products, 17KB file, 4 embedded JPEGs in xl/media/.
+  - Full-catalog export: 5 sheets (Products/Features/Specifications/Applications/Images) + 4 embedded images.
+  - Standard export: 0 images (data-only, 7.8KB).
+  - Advanced/Visual catalog: 4 embedded images + drawing refs in worksheet + Arabic text in cells.
+  - Filters verified: country=China → 5 products (2 images); outOfStockOnly → 0 products.
+  - imageMode=first3 embeds correct count.
+  - Download endpoint returns valid .xlsx (Microsoft Excel 2007+).
+  - Export Center UI: all 4 mode cards, image options, filters, summary, history with progress bars + download buttons all confirmed via VLM. Job lifecycle (pending→running→completed) visible.
+- Lint clean. dev.log shows all 200 responses, no errors.
+
+Stage Summary:
+- Enterprise export engine complete. Standalone .xlsx files with physically embedded images (no external links, viewable offline / via email / WhatsApp / Drive). 3 export modes + visual catalog, 4 image modes, 3 thumbnail sizes, 5 sheets in full mode, background processing with progress tracking, export history with re-download. Final state: 6 completed export jobs in history, all downloadable.

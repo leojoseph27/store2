@@ -10,6 +10,7 @@ const TITLES: Record<string, { title: string; subtitle: string }> = {
   products: { title: 'Products', subtitle: 'Search, filter and manage your full catalogue' },
   editor: { title: 'Product Editor', subtitle: 'Edit general info, features, media and inventory' },
   import: { title: 'Import & Export', subtitle: 'Bring Excel data in or export it back out' },
+  exports: { title: 'Export Center', subtitle: 'Generate standalone Excel catalogs with embedded images' },
 }
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {

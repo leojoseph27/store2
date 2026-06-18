@@ -1,6 +1,6 @@
 'use client'
 
-import { Boxes, LayoutDashboard, Package, Upload, Plus } from 'lucide-react'
+import { Boxes, LayoutDashboard, Package, Upload, Plus, FileSpreadsheet } from 'lucide-react'
 import { useApp, type View } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ const NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'products', label: 'Products', icon: Package },
   { id: 'import', label: 'Import / Export', icon: Upload },
+  { id: 'exports', label: 'Export Center', icon: FileSpreadsheet },
 ]
 
 export function Sidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => void }) {
