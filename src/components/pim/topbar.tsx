@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 
 const TITLES: Record<string, { title: string; subtitle: string }> = {
   dashboard: { title: 'Dashboard', subtitle: 'Overview of your product catalogue and stock' },
+  review: { title: 'Review Queue', subtitle: 'Identify incomplete products and enrich before publishing' },
   departments: { title: 'Departments', subtitle: 'Manage departments and their inventory segregation' },
   categories: { title: 'Categories', subtitle: 'Manage categories within departments' },
   products: { title: 'Products', subtitle: 'Search, filter and manage your full catalogue' },

@@ -16,6 +16,7 @@ export type View =
   | 'exports'
   | 'departments'
   | 'categories'
+  | 'review'
 
 interface AppState {
   view: View

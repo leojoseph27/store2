@@ -20,6 +20,7 @@ import { ImageManager } from '@/components/pim/image-manager'
 import { COLORS, COUNTRIES, MATERIALS } from '@/lib/options'
 import { formatPrice } from '@/lib/format'
 import type { Department, Category } from '@/lib/types'
+import { computeCompletion, STATUS_LABELS, STATUS_COLORS, type ProductStatus } from '@/lib/completion'
 import {
   Select,
   SelectContent,
@@ -51,6 +52,7 @@ interface FormValues {
   totalWarehouses: string
   departmentId: string
   categoryId: string
+  status: 'draft' | 'review' | 'enriched' | 'approved' | 'published' | 'archived'
   features: { feature: string; sortOrder: number }[]
   specifications: { specification: string; sortOrder: number }[]
   applications: { application: string; sortOrder: number }[]
@@ -83,6 +85,7 @@ const EMPTY: FormValues = {
   totalWarehouses: '0',
   departmentId: '',
   categoryId: '',
+  status: 'draft',
   features: [],
   specifications: [],
   applications: [],
@@ -116,6 +119,7 @@ function toFormValues(p: Product): FormValues {
     totalWarehouses: p.totalWarehouses.toString(),
     departmentId: p.departmentId ?? '',
     categoryId: p.categoryId ?? '',
+    status: (p.status as FormValues['status']) ?? 'draft',
     features: p.features.map((f) => ({ feature: f.feature, sortOrder: f.sortOrder ?? 0 })),
     specifications: p.specifications.map((s) => ({ specification: s.specification, sortOrder: s.sortOrder ?? 0 })),
     applications: p.applications.map((a) => ({ application: a.application, sortOrder: a.sortOrder ?? 0 })),
@@ -150,6 +154,7 @@ function toInput(v: FormValues): ProductInput {
     totalWarehouses: Number(v.totalWarehouses) || 0,
     departmentId: v.departmentId || null,
     categoryId: v.categoryId || null,
+    status: v.status,
     features: v.features
       .filter((f) => f.feature.trim())
       .map((f, i) => ({ feature: f.feature.trim(), sortOrder: i })),
@@ -368,6 +373,32 @@ export function ProductEditor() {
                     )}
                   />
                 </Field>
+              </div>
+
+              {/* Status + completion indicator */}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Status" hint="Review workflow">
+                  <Controller
+                    control={control}
+                    name="status"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="draft">Draft</SelectItem>
+                          <SelectItem value="review">Review</SelectItem>
+                          <SelectItem value="enriched">Enriched</SelectItem>
+                          <SelectItem value="approved">Approved</SelectItem>
+                          <SelectItem value="published">Published</SelectItem>
+                          <SelectItem value="archived">Archived</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </Field>
+                <CompletionIndicator watch={watch} />
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -635,6 +666,67 @@ export function ProductEditor() {
         </div>
       </div>
     </form>
+  )
+}
+
+/** Live completion score + missing-field chips shown in the editor. */
+function CompletionIndicator({
+  watch,
+}: {
+  watch: ReturnType<typeof useForm<FormValues>>['watch']
+}) {
+  const v = watch()
+  const product = {
+    productName: v.productName,
+    primaryImageUrl: v.images?.find((i) => i.isPrimary)?.imageUrl ?? v.images?.[0]?.imageUrl ?? null,
+    departmentId: v.departmentId || null,
+    categoryId: v.categoryId || null,
+    productOverview: v.productOverview || null,
+    shortDescription: v.shortDescription || null,
+    features: v.features ?? [],
+    specifications: v.specifications ?? [],
+    applications: v.applications ?? [],
+    exceedArabicDescription: v.exceedArabicDescription || null,
+    price: v.price ? Number(v.price) : null,
+    totalWarehouses: Number(v.totalWarehouses) || 0,
+    shuwaikhShowroom: Number(v.shuwaikhShowroom) || 0,
+    shuwaikhBasement: Number(v.shuwaikhBasement) || 0,
+    images: v.images ?? [],
+    status: v.status,
+  } as never
+  const completion = computeCompletion(product)
+  const scoreColor =
+    completion.score >= 80
+      ? 'text-emerald-600'
+      : completion.score >= 50
+        ? 'text-amber-600'
+        : 'text-rose-600'
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <Label>Completion</Label>
+        <span className="text-[11px] text-muted-foreground">missing: {completion.missingCount}</span>
+      </div>
+      <div className="rounded-md border p-3">
+        <div className="flex items-center gap-2">
+          <span className={`text-2xl font-bold tabular-nums ${scoreColor}`}>{completion.score}%</span>
+          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+            <div
+              className={`h-full rounded-full ${completion.score >= 80 ? 'bg-emerald-500' : completion.score >= 50 ? 'bg-amber-500' : 'bg-rose-500'}`}
+              style={{ width: `${completion.score}%` }}
+            />
+          </div>
+        </div>
+        {completion.missingFields.length > 0 && (
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            Missing: {completion.missingFields.map((f) => f.label).join(', ')}
+          </p>
+        )}
+        {completion.missingCount === 0 && (
+          <p className="mt-2 text-[11px] text-emerald-600">All fields complete — ready to approve.</p>
+        )}
+      </div>
+    </div>
   )
 }
 

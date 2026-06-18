@@ -13,6 +13,7 @@ import type {
   ProductListParams,
   ProductListResponse,
   ProductStats,
+  ReviewStats,
   UploadImageResponse,
 } from './types'
 
@@ -64,6 +65,8 @@ export const api = {
       outOfStockOnly: params.outOfStockOnly,
       departmentId: params.departmentId,
       categoryId: params.categoryId,
+      status: params.status,
+      reviewFilter: params.reviewFilter,
       ids: params.ids?.join(','),
     })}`).then(handle)
   },
@@ -100,6 +103,33 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'move', ids, departmentId, categoryId }),
     }).then(handle)
+  },
+  bulkSetStatus(
+    ids: string[],
+    status: 'draft' | 'review' | 'enriched' | 'approved' | 'published' | 'archived',
+  ): Promise<{ updated: number }> {
+    return fetch('/api/products/bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'setStatus', ids, status }),
+    }).then(handle)
+  },
+  bulkAssignDepartment(ids: string[], departmentId: string): Promise<{ updated: number }> {
+    return fetch('/api/products/bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'assignDepartment', ids, departmentId }),
+    }).then(handle)
+  },
+  bulkAssignCategory(ids: string[], categoryId: string): Promise<{ updated: number }> {
+    return fetch('/api/products/bulk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'assignCategory', ids, categoryId }),
+    }).then(handle)
+  },
+  reviewStats(): Promise<ReviewStats> {
+    return fetch('/api/products/review-stats').then(handle)
   },
   stats(): Promise<ProductStats> {
     return fetch('/api/products/stats').then(handle)

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { productFullInclude, resolveSortBy, type ProductWithRelations } from '@/lib/product-include'
+import { computeCompletion } from '@/lib/completion'
 import type { ProductInput, ProductListResponse } from '@/lib/types'
 
 function serialize(product: ProductWithRelations) {
@@ -27,6 +28,8 @@ export async function GET(req: NextRequest) {
   const outOfStockOnly = params.get('outOfStockOnly') === 'true'
   const departmentId = params.get('departmentId') || undefined
   const categoryId = params.get('categoryId') || undefined
+  const status = params.get('status') || undefined
+  const reviewFilter = params.get('reviewFilter') || undefined
   const idsParam = params.get('ids')
 
   const where: Record<string, unknown> = { AND: [] }
@@ -59,9 +62,32 @@ export async function GET(req: NextRequest) {
   if (categoryId) {
     ;(where.AND as unknown[]).push({ categoryId })
   }
+  if (status) {
+    ;(where.AND as unknown[]).push({ status })
+  }
   if (idsParam) {
     const ids = idsParam.split(',').map((id) => id.trim()).filter(Boolean)
     ;(where.AND as unknown[]).push({ id: { in: ids } })
+  }
+
+  // Review filters require per-product completion computation, so they can't
+  // be expressed purely in SQL.  When one is active we fetch all matching
+  // products (with the base SQL filters), compute completion in JS, filter,
+  // then paginate manually.  This is fine for the staff review queue which
+  // deals with moderate catalogue sizes.
+  if (reviewFilter) {
+    const all = await db.product.findMany({
+      where,
+      include: productFullInclude,
+      orderBy: { [sortBy]: sortDir },
+    })
+    const serialized = all.map(serialize)
+    const filtered = serialized.filter((p) => matchesReviewFilter(p, reviewFilter))
+    const total = filtered.length
+    const start = (page - 1) * pageSize
+    const rows = filtered.slice(start, start + pageSize)
+    const body: ProductListResponse = { data: rows, total, page, pageSize }
+    return NextResponse.json(body)
   }
 
   const [total, rows] = await Promise.all([
@@ -82,6 +108,32 @@ export async function GET(req: NextRequest) {
     pageSize,
   }
   return NextResponse.json(body)
+}
+
+// Apply a review-queue filter to an already-serialized product.
+function matchesReviewFilter(p: ReturnType<typeof serialize>, filter: string): boolean {
+  switch (filter) {
+    case 'needs-review':
+      return p.status === 'review' || p.status === 'draft'
+    case 'missing-images':
+      return !p.primaryImageUrl && !(p.images ?? []).some((i) => i.isPrimary)
+    case 'missing-desc':
+      return !p.productOverview?.trim() || !p.shortDescription?.trim()
+    case 'missing-arabic':
+      return !p.exceedArabicDescription?.trim()
+    case 'missing-features':
+      return (p.features ?? []).length === 0
+    case 'missing-specs':
+      return (p.specifications ?? []).length === 0
+    case 'missing-dept':
+      return !p.departmentId
+    case 'missing-cat':
+      return !p.categoryId
+    case 'low-score':
+      return computeCompletion(p as unknown as Parameters<typeof computeCompletion>[0]).score < 80
+    default:
+      return true
+  }
 }
 
 // POST /api/products  -> create a single product with all child collections.
@@ -130,6 +182,7 @@ export async function POST(req: NextRequest) {
       primaryImageUrl: input.images?.find((i) => i.isPrimary)?.imageUrl ?? input.images?.[0]?.imageUrl ?? null,
       departmentId: input.departmentId ?? null,
       categoryId: input.categoryId ?? null,
+      status: input.status ?? 'draft',
       features: input.features?.length
         ? { create: input.features.map((f, i) => ({ feature: f.feature, sortOrder: f.sortOrder ?? i })) }
         : undefined,

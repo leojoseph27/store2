@@ -197,3 +197,47 @@ Work Log:
 
 Stage Summary:
 - Export engine extended per spec. Photo column always first (Column A) with embedded images. Three export types (Standard/Catalog/Full Catalog) + 4 image modes (No Images default-off, Primary default, First 3, All). Thumbnails 80/120/180px with white bg + aspect preserved + centered. Photo column widths 15/20/30. Row heights auto-sized. Full Catalog has exact 20-column spec order with multi-value line breaks. Date range filter added. Export preview shows product count + image count + est. file size + est. time before generating. All verified end-to-end.
+
+---
+Task ID: rev6
+Agent: main
+Task: Implement Product Review & Completion Workflow system
+
+Work Log:
+- Schema: added `status String @default("draft")` to Product (draft/review/enriched/approved/published/archived). db:push + generate.
+- Created src/lib/completion.ts:
+  - computeCompletion(): weighted scoring (Name 10, Primary Image 15, Dept 5, Cat 5, Overview 10, Short Desc 10, Features 10, Specs 10, Applications 10, Arabic 10, Price 5, Inventory 10 = 100). Returns score + missingFields + has* flags.
+  - validateForApproval(): requires Name, Primary Image, Dept, Cat, Price, Features, Specs, Inventory.
+  - isPublishable(): status approved/published AND score >= 80.
+  - STATUS_LABELS + STATUS_COLORS for badges.
+  - PUBLISH_MIN_SCORE = 80.
+- types.ts: added status to Product + ProductInput; added status + reviewFilter to ProductListParams; added ReviewStats interface.
+- API routes:
+  - products/route.ts GET: added status + reviewFilter query params. reviewFilter (missing-images, missing-arabic, missing-features, missing-specs, missing-dept, missing-cat, missing-desc, needs-review, low-score) fetches all matching products and filters in JS by completion since completion isn't a stored column. POST: set status on create.
+  - products/[id]/route.ts PUT: approval gate — if input.status === 'approved', synthesizes post-save Product and runs validateForApproval, returns 422 with errors if invalid. Sets status on update.
+  - products/bulk/route.ts: added 'setStatus' (with approval validation returning 422 + blockers list), 'assignDepartment', 'assignCategory' actions.
+  - products/review-stats/route.ts: computes Completion Dashboard metrics (total, approved, published, missing counts, averageScore, byStatus).
+  - public/products/route.ts: public ecommerce API — only returns products with status approved/published AND completion score >= 80%. Supports department/category slug filters, search, pagination. Returns shaped public payload (id, name, price, currency KWD, stock, dept, cat, images, features, etc.).
+- api-client.ts: added ReviewStats import, reviewStats(), bulkSetStatus(), bulkAssignDepartment(), bulkAssignCategory() methods; added status + reviewFilter to listProducts.
+- store.ts: added 'review' view. Sidebar: added Review Queue (ClipboardCheck) nav item. Topbar + page.tsx: wired review view.
+- Built src/components/pim/review-queue.tsx:
+  - 5 stat cards (Total, Approved, Published, Avg Completion, Missing Images) + 6 mini stats (Missing Arabic/Features/Specs/Desc/Dept/Cat).
+  - 10 filter chips (All, Needs Review, Missing Images, Missing Descriptions, Missing Arabic, Missing Features, Missing Specs, Missing Dept, Missing Cat, Low Score).
+  - Status filter dropdown.
+  - Product cards: thumbnail, name, completion % (color-coded), status badge, ✓/✗ field flags (Images/Features/Specs/Arabic/Dept/Cat), missing fields list.
+  - Bulk actions: Approve (with validation), Move to Review, Assign Dept, Assign Cat, Archive.
+  - Select-all-on-page, pagination.
+  - AssignDialog for bulk dept/cat assignment (cascading).
+- product-editor.tsx: added status field to FormValues/EMPTY/toFormValues/toInput. Added Status dropdown (6 statuses) + live CompletionIndicator (score %, progress bar, missing fields list, "ready to approve" message) in General Information section.
+- Verification (curl + Agent Browser):
+  - review-stats: 12 products, all draft, 97% avg, 8 missing images, 0 missing arabic/features/specs.
+  - reviewFilter=missing-images → 8 products (correct).
+  - Approve product missing images → 422 (validation enforced).
+  - Approve complete product (Espresso, 100%) → 1 updated → public API returns 1 product with score 100%.
+  - Public API: 0 products before approval, 1 after (publication rules enforced: approved + score >= 80).
+  - Review Queue UI: all stat cards, mini stats, filter chips, product cards with completion % + status badges + field flags confirmed via VLM.
+  - Editor UI: Status dropdown (Draft) + Completion indicator (100%, "All fields complete — ready to approve") confirmed.
+- Lint clean (after auto-fix). Re-seeded to clean 12-product draft state.
+
+Stage Summary:
+- Product Review System complete. 6-status workflow (Draft→Review→Enriched→Approved→Published→Archived). Weighted completion scoring engine (12 fields, 100%). Validation engine blocks approval of incomplete products. Review Queue page with 10 filters, product cards showing completion % + status + field flags, bulk actions (approve/review/archive/assign dept+cat). Public ecommerce API enforces publication rules (approved/published + >=80% score). Editor shows live completion indicator + status dropdown. All verified end-to-end.

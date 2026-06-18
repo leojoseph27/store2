@@ -1,6 +1,6 @@
 'use client'
 
-import { Boxes, LayoutDashboard, Package, Upload, Plus, FileSpreadsheet, FolderTree, Tags } from 'lucide-react'
+import { Boxes, LayoutDashboard, Package, Upload, Plus, FileSpreadsheet, FolderTree, Tags, ClipboardCheck } from 'lucide-react'
 import { useApp, type View } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'review', label: 'Review Queue', icon: ClipboardCheck },
   { id: 'departments', label: 'Departments', icon: FolderTree },
   { id: 'categories', label: 'Categories', icon: Tags },
   { id: 'products', label: 'Products', icon: Package },

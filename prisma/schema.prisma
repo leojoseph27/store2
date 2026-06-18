@@ -76,6 +76,8 @@ model Product {
   // Mandatory hierarchy: every product belongs to one department + category.
   departmentId              String?
   categoryId                String?
+  // Review workflow status: draft | review | enriched | approved | published | archived
+  status                    String   @default("draft")
   createdAt                 DateTime @default(now())
   updatedAt                 DateTime @updatedAt
 

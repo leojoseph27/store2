@@ -111,6 +111,7 @@ export interface Product {
   primaryImageUrl: string | null
   departmentId: string | null
   categoryId: string | null
+  status: 'draft' | 'review' | 'enriched' | 'approved' | 'published' | 'archived'
   department?: Department | null
   category?: Category | null
   createdAt: string
@@ -148,6 +149,7 @@ export interface ProductInput {
   totalWarehouses?: number
   departmentId?: string | null
   categoryId?: string | null
+  status?: 'draft' | 'review' | 'enriched' | 'approved' | 'published' | 'archived'
   features?: ProductFeature[]
   specifications?: ProductSpecification[]
   applications?: ProductApplication[]
@@ -176,6 +178,8 @@ export interface ProductListParams {
   outOfStockOnly?: boolean
   departmentId?: string
   categoryId?: string
+  status?: string
+  reviewFilter?: string // needs-review | missing-images | missing-desc | missing-arabic | missing-features | missing-specs | missing-dept | missing-cat | low-score
   ids?: string[]
 }
 
@@ -244,4 +248,19 @@ export interface ImportResultResponse {
 export interface UploadImageResponse {
   imageUrl: string
   thumbUrl: string
+}
+
+export interface ReviewStats {
+  totalProducts: number
+  approved: number
+  published: number
+  missingImages: number
+  missingArabic: number
+  missingFeatures: number
+  missingSpecs: number
+  missingCategory: number
+  missingDepartment: number
+  missingDescription: number
+  averageScore: number
+  byStatus: { status: string; count: number }[]
 }

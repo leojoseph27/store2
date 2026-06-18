@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { productFullInclude, type ProductWithRelations } from '@/lib/product-include'
-import type { ProductInput } from '@/lib/types'
+import { validateForApproval } from '@/lib/completion'
+import type { ProductInput, Product } from '@/lib/types'
 
 function serialize(product: ProductWithRelations) {
   return {
@@ -44,6 +45,32 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     return NextResponse.json({ error: conflicts.join('; ') }, { status: 409 })
   }
 
+  // Approval gate: a product cannot be set to 'approved' unless it passes
+  // the required-field validation.  We synthesize a Product-shaped object
+  // from the input to run the validator against the post-save state.
+  if (input.status === 'approved') {
+    const synthetic: Product = {
+      ...existing,
+      ...input,
+      department: existing.department,
+      category: existing.category,
+      features: input.features ?? existing.features,
+      specifications: input.specifications ?? existing.specifications,
+      applications: input.applications ?? existing.applications,
+      colors: input.colors ?? existing.colors,
+      materials: input.materials ?? existing.materials,
+      images: input.images ?? existing.images,
+      primaryImageUrl: input.images?.find((i) => i.isPrimary)?.imageUrl ?? input.images?.[0]?.imageUrl ?? existing.primaryImageUrl,
+    } as unknown as Product
+    const validation = validateForApproval(synthetic)
+    if (!validation.valid) {
+      return NextResponse.json(
+        { error: `Cannot approve: ${validation.errors.join('; ')}` },
+        { status: 422 },
+      )
+    }
+  }
+
   // Replace child collections atomically.
   await db.productFeature.deleteMany({ where: { productId: id } })
   await db.productSpecification.deleteMany({ where: { productId: id } })
@@ -80,6 +107,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
         input.images?.find((i) => i.isPrimary)?.imageUrl ?? input.images?.[0]?.imageUrl ?? null,
       departmentId: input.departmentId ?? null,
       categoryId: input.categoryId ?? null,
+      status: input.status ?? existing.status,
       features: input.features?.length
         ? { create: input.features.map((f, i) => ({ feature: f.feature, sortOrder: f.sortOrder ?? i })) }
         : undefined,
