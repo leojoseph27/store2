@@ -76,13 +76,32 @@ model Product {
   // Mandatory hierarchy: every product belongs to one department + category.
   departmentId              String?
   categoryId                String?
+  // Brand link (optional — products may not have a brand yet).
+  brandId                   String?
   // Review workflow status: draft | review | enriched | approved | published | archived
   status                    String   @default("draft")
+  // SEO fields.
+  slug                      String?
+  metaTitle                 String?
+  metaDescription           String?
+  keywords                  String?
+  canonicalUrl              String?
+  ogTitle                   String?
+  ogDescription             String?
+  ogImage                   String?
+  // Homepage merchandising flags.
+  isFeatured                Boolean  @default(false)
+  isBestSeller              Boolean  @default(false)
+  isNewArrival              Boolean  @default(false)
+  isPromotional             Boolean  @default(false)
+  isClearance               Boolean  @default(false)
+  isRecommended             Boolean  @default(false)
   createdAt                 DateTime @default(now())
   updatedAt                 DateTime @updatedAt
 
   department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   category   Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  brand      Brand?      @relation(fields: [brandId], references: [id], onDelete: SetNull)
   features        ProductFeature[]
   specifications  ProductSpecification[]
   applications    ProductApplication[]
@@ -90,6 +109,11 @@ model Product {
   materials       ProductMaterial[]
   additionalInfos ProductAdditionalInfo[]
   images          ProductImage[]
+  variants        ProductVariant[]
+  attributeValues ProductAttributeValue[]
+  inventoryTransactions InventoryTransaction[]
+  relationshipsFrom ProductRelationship[] @relation("FromProduct")
+  relationshipsTo   ProductRelationship[] @relation("ToProduct")
 
   @@index([productName])
   @@index([ndNumber])
@@ -97,6 +121,11 @@ model Product {
   @@index([itemCode])
   @@index([departmentId])
   @@index([categoryId])
+  @@index([brandId])
+  @@index([slug])
+  @@index([status])
+  @@index([isFeatured])
+  @@index([isNewArrival])
 }
 
 model ProductFeature {
@@ -195,3 +224,222 @@ model ExportJob {
   createdAt     DateTime @default(now())
   completedAt   DateTime?
 }
+
+// ===========================================================================
+// Ecommerce-ready master data models
+// ===========================================================================
+
+// ----- Brand management --------------------------------------------------
+model Brand {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  logoUrl     String?
+  country     String?
+  website     String?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+
+  @@index([slug])
+}
+
+// ----- Warehouse location system -----------------------------------------
+// Replaces the hardcoded Shuwaikh Showroom / Basement columns.  Those legacy
+// columns are kept on Product for backward compatibility, but all new stock
+// movements go through Warehouse + InventoryTransaction.
+model Warehouse {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  code      String   @unique
+  address   String?
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  variantInventory   VariantInventory[]
+  inventoryTransactions InventoryTransaction[]
+
+  @@index([code])
+}
+
+// ----- Product variants --------------------------------------------------
+// A variant represents a purchasable version of a product (e.g. a specific
+// colour, size, or capacity).  Variants carry their own SKU, barcode, price,
+// dimensions and per-warehouse stock.
+model ProductVariant {
+  id           String   @id @default(cuid())
+  productId    String
+  name         String   // e.g. "Clear", "50L", "180cm"
+  sku          String?  @unique
+  barcode      String?  @unique
+  price        Float?
+  length       Float?
+  width        Float?
+  height       Float?
+  weight       Float?
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  images     VariantImage[]
+  inventory  VariantInventory[]
+  inventoryTransactions InventoryTransaction[]
+
+  @@index([productId])
+  @@index([sku])
+  @@index([barcode])
+}
+
+model VariantImage {
+  id        String  @id @default(cuid())
+  variantId String
+  imageUrl  String
+  isPrimary Boolean @default(false)
+  sortOrder Int     @default(0)
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([variantId])
+}
+
+// Stock-on-hand per variant per warehouse.
+model VariantInventory {
+  id          String  @id @default(cuid())
+  variantId   String
+  warehouseId String
+  quantity    Int     @default(0)
+  variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  warehouse   Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([variantId, warehouseId])
+  @@index([variantId])
+  @@index([warehouseId])
+}
+
+// ----- Inventory transaction ledger --------------------------------------
+// Every stock change generates an immutable transaction row.  Stock is never
+// updated directly — it is always the sum of transactions for a variant +
+// warehouse.  This gives a complete audit trail.
+model InventoryTransaction {
+  id              String   @id @default(cuid())
+  // The transaction applies to either a product (legacy) or a variant.
+  productId       String?
+  variantId       String?
+  warehouseId     String?
+  // Type: stock-in | stock-out | transfer | adjustment | return | damage
+  type            String
+  quantityBefore  Int      @default(0)
+  quantityChanged Int      @default(0)
+  quantityAfter   Int      @default(0)
+  reason          String?
+  referenceNumber String?
+  notes           String?
+  user            String   @default("system")
+  createdAt       DateTime @default(now())
+
+  product  Product?       @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant  ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  warehouse Warehouse?    @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+
+  @@index([productId])
+  @@index([variantId])
+  @@index([warehouseId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+// ----- Dynamic attribute system ------------------------------------------
+// Attribute groups cluster related attributes (e.g. "Kitchenware specs").
+// Attributes are the individual fields (e.g. "Material", "Capacity").
+// ProductAttributeValue stores the per-product value.
+// This lets admins create new product fields without code changes.
+model AttributeGroup {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  attributes Attribute[]
+}
+
+model Attribute {
+  id          String   @id @default(cuid())
+  groupId     String
+  name        String   // e.g. "Material", "Voltage", "Load Capacity"
+  slug        String
+  unit        String?  // e.g. "V", "kg", "L"
+  inputType   String   @default("text") // text | number | select | boolean
+  options     String?  // JSON array for select type
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  group   AttributeGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  values  ProductAttributeValue[]
+
+  @@unique([groupId, slug])
+  @@index([groupId])
+}
+
+model ProductAttributeValue {
+  id          String @id @default(cuid())
+  productId   String
+  attributeId String
+  value       String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attribute   Attribute @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, attributeId])
+  @@index([productId])
+  @@index([attributeId])
+}
+
+// ----- Product relationships ---------------------------------------------
+// Supports: related | frequently-bought-together | accessories | replacement
+// | alternative | cross-sell | upsell
+model ProductRelationship {
+  id           String @id @default(cuid())
+  fromProductId String
+  toProductId   String
+  type          String // related | accessories | replacement | alternative | cross-sell | upsell | frequently-bought-together
+  sortOrder     Int    @default(0)
+  fromProduct   Product @relation("FromProduct", fields: [fromProductId], references: [id], onDelete: Cascade)
+  toProduct     Product @relation("ToProduct", fields: [toProductId], references: [id], onDelete: Cascade)
+
+  @@unique([fromProductId, toProductId, type])
+  @@index([fromProductId])
+  @@index([toProductId])
+  @@index([type])
+}
+
+// ----- Centralized media library -----------------------------------------
+model MediaAsset {
+  id         String   @id @default(cuid())
+  fileName   String
+  fileType   String   // image | pdf | video | datasheet | certificate | manual
+  mimeType   String
+  fileSize   Int
+  width      Int?
+  height     Int?
+  url        String
+  thumbUrl   String?
+  // What is this asset used for? (product:<id>, category:<id>, brand:<id>, etc.)
+  entityType String?
+  entityId   String?
+  uploader   String   @default("admin")
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([fileType])
+}
+

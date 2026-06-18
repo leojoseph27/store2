@@ -6,6 +6,7 @@ import { Prisma } from '@prisma/client'
 export const productFullInclude = {
   department: { select: { id: true, name: true, slug: true } },
   category: { select: { id: true, name: true, slug: true } },
+  brand: { select: { id: true, name: true, slug: true, logoUrl: true } },
   features: { orderBy: { sortOrder: 'asc' as const } },
   specifications: { orderBy: { sortOrder: 'asc' as const } },
   applications: { orderBy: { sortOrder: 'asc' as const } },
@@ -13,11 +14,25 @@ export const productFullInclude = {
   materials: true,
   additionalInfos: true,
   images: { orderBy: { sortOrder: 'asc' as const } },
+  variants: {
+    orderBy: { sortOrder: 'asc' as const },
+    include: {
+      images: { orderBy: { sortOrder: 'asc' as const } },
+      inventory: { include: { warehouse: { select: { id: true, name: true, code: true } } } },
+    },
+  },
 } satisfies Prisma.ProductInclude
 
 export type ProductWithRelations = Prisma.ProductGetPayload<{
   include: typeof productFullInclude
 }>
+
+// Lighter include for list views — skips variants to keep payloads small.
+export const productListInclude = {
+  department: { select: { id: true, name: true, slug: true } },
+  category: { select: { id: true, name: true, slug: true } },
+  brand: { select: { id: true, name: true, slug: true } },
+} satisfies Prisma.ProductInclude
 
 // Fields the user is allowed to sort the list by.  Anything else falls back
 // to createdAt.

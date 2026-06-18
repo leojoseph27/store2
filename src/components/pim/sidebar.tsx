@@ -1,6 +1,6 @@
 'use client'
 
-import { Boxes, LayoutDashboard, Package, Upload, Plus, FileSpreadsheet, FolderTree, Tags, ClipboardCheck } from 'lucide-react'
+import { Boxes, LayoutDashboard, Package, Upload, Plus, FileSpreadsheet, FolderTree, Tags, ClipboardCheck, Award, Warehouse } from 'lucide-react'
 import { useApp, type View } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,8 @@ const NAV: NavItem[] = [
   { id: 'review', label: 'Review Queue', icon: ClipboardCheck },
   { id: 'departments', label: 'Departments', icon: FolderTree },
   { id: 'categories', label: 'Categories', icon: Tags },
+  { id: 'brands', label: 'Brands', icon: Award },
+  { id: 'warehouses', label: 'Warehouses', icon: Warehouse },
   { id: 'products', label: 'Products', icon: Package },
   { id: 'import', label: 'Import / Export', icon: Upload },
   { id: 'exports', label: 'Export Center', icon: FileSpreadsheet },

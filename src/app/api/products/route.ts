@@ -182,7 +182,24 @@ export async function POST(req: NextRequest) {
       primaryImageUrl: input.images?.find((i) => i.isPrimary)?.imageUrl ?? input.images?.[0]?.imageUrl ?? null,
       departmentId: input.departmentId ?? null,
       categoryId: input.categoryId ?? null,
+      brandId: input.brandId ?? null,
       status: input.status ?? 'draft',
+      // SEO
+      slug: input.slug ?? null,
+      metaTitle: input.metaTitle ?? null,
+      metaDescription: input.metaDescription ?? null,
+      keywords: input.keywords ?? null,
+      canonicalUrl: input.canonicalUrl ?? null,
+      ogTitle: input.ogTitle ?? null,
+      ogDescription: input.ogDescription ?? null,
+      ogImage: input.ogImage ?? null,
+      // Homepage flags
+      isFeatured: input.isFeatured ?? false,
+      isBestSeller: input.isBestSeller ?? false,
+      isNewArrival: input.isNewArrival ?? false,
+      isPromotional: input.isPromotional ?? false,
+      isClearance: input.isClearance ?? false,
+      isRecommended: input.isRecommended ?? false,
       features: input.features?.length
         ? { create: input.features.map((f, i) => ({ feature: f.feature, sortOrder: f.sortOrder ?? i })) }
         : undefined,

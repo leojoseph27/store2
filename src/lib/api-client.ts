@@ -2,6 +2,8 @@
 // parsing, error handling and query-string building so views stay lean.
 
 import type {
+  Brand,
+  BrandInput,
   Category,
   CategoryInput,
   Department,
@@ -15,6 +17,8 @@ import type {
   ProductStats,
   ReviewStats,
   UploadImageResponse,
+  Warehouse,
+  WarehouseInput,
 } from './types'
 
 export class ApiError extends Error {
@@ -182,6 +186,50 @@ export const api = {
   },
   deleteCategory(id: string): Promise<{ success: boolean }> {
     return fetch(`/api/categories/${id}`, { method: 'DELETE' }).then(handle)
+  },
+
+  // ----- brands -----
+  listBrands(withInactive = false): Promise<{ data: Brand[] }> {
+    return fetch(`/api/brands${withInactive ? '?withInactive=true' : ''}`).then(handle)
+  },
+  createBrand(input: BrandInput): Promise<Brand> {
+    return fetch('/api/brands', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  updateBrand(id: string, input: Partial<BrandInput>): Promise<Brand> {
+    return fetch(`/api/brands/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  deleteBrand(id: string): Promise<{ success: boolean }> {
+    return fetch(`/api/brands/${id}`, { method: 'DELETE' }).then(handle)
+  },
+
+  // ----- warehouses -----
+  listWarehouses(withInactive = false): Promise<{ data: Warehouse[] }> {
+    return fetch(`/api/warehouses${withInactive ? '?withInactive=true' : ''}`).then(handle)
+  },
+  createWarehouse(input: WarehouseInput): Promise<Warehouse> {
+    return fetch('/api/warehouses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  updateWarehouse(id: string, input: Partial<WarehouseInput>): Promise<Warehouse> {
+    return fetch(`/api/warehouses/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    }).then(handle)
+  },
+  deleteWarehouse(id: string): Promise<{ success: boolean }> {
+    return fetch(`/api/warehouses/${id}`, { method: 'DELETE' }).then(handle)
   },
 
   // ----- excel -----

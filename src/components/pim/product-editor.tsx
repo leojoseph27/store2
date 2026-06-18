@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Separator } from '@/components/ui/separator'
+import { Switch } from '@/components/ui/switch'
 import { Repeater, BulkTagEditor } from '@/components/pim/repeater'
 import { ComboboxMulti, ComboboxSingle } from '@/components/pim/combobox'
 import { ImageManager } from '@/components/pim/image-manager'
@@ -52,7 +53,24 @@ interface FormValues {
   totalWarehouses: string
   departmentId: string
   categoryId: string
+  brandId: string
   status: 'draft' | 'review' | 'enriched' | 'approved' | 'published' | 'archived'
+  // SEO
+  slug: string
+  metaTitle: string
+  metaDescription: string
+  keywords: string
+  canonicalUrl: string
+  ogTitle: string
+  ogDescription: string
+  ogImage: string
+  // Homepage flags
+  isFeatured: boolean
+  isBestSeller: boolean
+  isNewArrival: boolean
+  isPromotional: boolean
+  isClearance: boolean
+  isRecommended: boolean
   features: { feature: string; sortOrder: number }[]
   specifications: { specification: string; sortOrder: number }[]
   applications: { application: string; sortOrder: number }[]
@@ -85,7 +103,24 @@ const EMPTY: FormValues = {
   totalWarehouses: '0',
   departmentId: '',
   categoryId: '',
+  brandId: '',
   status: 'draft',
+  // SEO
+  slug: '',
+  metaTitle: '',
+  metaDescription: '',
+  keywords: '',
+  canonicalUrl: '',
+  ogTitle: '',
+  ogDescription: '',
+  ogImage: '',
+  // Homepage flags
+  isFeatured: false,
+  isBestSeller: false,
+  isNewArrival: false,
+  isPromotional: false,
+  isClearance: false,
+  isRecommended: false,
   features: [],
   specifications: [],
   applications: [],
@@ -119,7 +154,24 @@ function toFormValues(p: Product): FormValues {
     totalWarehouses: p.totalWarehouses.toString(),
     departmentId: p.departmentId ?? '',
     categoryId: p.categoryId ?? '',
+    brandId: p.brandId ?? '',
     status: (p.status as FormValues['status']) ?? 'draft',
+    // SEO
+    slug: p.slug ?? '',
+    metaTitle: p.metaTitle ?? '',
+    metaDescription: p.metaDescription ?? '',
+    keywords: p.keywords ?? '',
+    canonicalUrl: p.canonicalUrl ?? '',
+    ogTitle: p.ogTitle ?? '',
+    ogDescription: p.ogDescription ?? '',
+    ogImage: p.ogImage ?? '',
+    // Homepage flags
+    isFeatured: p.isFeatured ?? false,
+    isBestSeller: p.isBestSeller ?? false,
+    isNewArrival: p.isNewArrival ?? false,
+    isPromotional: p.isPromotional ?? false,
+    isClearance: p.isClearance ?? false,
+    isRecommended: p.isRecommended ?? false,
     features: p.features.map((f) => ({ feature: f.feature, sortOrder: f.sortOrder ?? 0 })),
     specifications: p.specifications.map((s) => ({ specification: s.specification, sortOrder: s.sortOrder ?? 0 })),
     applications: p.applications.map((a) => ({ application: a.application, sortOrder: a.sortOrder ?? 0 })),
@@ -154,7 +206,24 @@ function toInput(v: FormValues): ProductInput {
     totalWarehouses: Number(v.totalWarehouses) || 0,
     departmentId: v.departmentId || null,
     categoryId: v.categoryId || null,
+    brandId: v.brandId || null,
     status: v.status,
+    // SEO
+    slug: v.slug.trim() || null,
+    metaTitle: v.metaTitle.trim() || null,
+    metaDescription: v.metaDescription.trim() || null,
+    keywords: v.keywords.trim() || null,
+    canonicalUrl: v.canonicalUrl.trim() || null,
+    ogTitle: v.ogTitle.trim() || null,
+    ogDescription: v.ogDescription.trim() || null,
+    ogImage: v.ogImage.trim() || null,
+    // Homepage flags
+    isFeatured: v.isFeatured,
+    isBestSeller: v.isBestSeller,
+    isNewArrival: v.isNewArrival,
+    isPromotional: v.isPromotional,
+    isClearance: v.isClearance,
+    isRecommended: v.isRecommended,
     features: v.features
       .filter((f) => f.feature.trim())
       .map((f, i) => ({ feature: f.feature.trim(), sortOrder: i })),
@@ -180,6 +249,7 @@ export function ProductEditor() {
   const [saving, setSaving] = useState(false)
   const [departments, setDepartments] = useState<Department[]>([])
   const [allCategories, setAllCategories] = useState<Category[]>([])
+  const [brands, setBrands] = useState<{ id: string; name: string }[]>([])
 
   const { register, handleSubmit, control, reset, watch, setValue, formState: { errors } } = useForm<FormValues>({
     defaultValues: EMPTY,
@@ -189,12 +259,13 @@ export function ProductEditor() {
   const specsArray = useFieldArray({ control, name: 'specifications' })
   const appsArray = useFieldArray({ control, name: 'applications' })
 
-  // Load departments + categories once for the cascading picker.
+  // Load departments + categories + brands once for the pickers.
   useEffect(() => {
-    Promise.all([api.listDepartments(), api.listCategories(undefined, true)])
-      .then(([d, c]) => {
+    Promise.all([api.listDepartments(), api.listCategories(undefined, true), api.listBrands(true)])
+      .then(([d, c, b]) => {
         setDepartments(d.data)
         setAllCategories(c.data)
+        setBrands(b.data.map((x) => ({ id: x.id, name: x.name })))
       })
       .catch(() => {
         /* non-fatal */
@@ -416,6 +487,28 @@ export function ProductEditor() {
                 </Field>
               </div>
 
+              <Field label="Brand" hint="Optional">
+                <Controller
+                  control={control}
+                  name="brandId"
+                  render={({ field }) => (
+                    <Select value={field.value || '__none__'} onValueChange={(v) => field.onChange(v === '__none__' ? '' : v)}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="No brand" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">— No brand —</SelectItem>
+                        {brands.map((b) => (
+                          <SelectItem key={b.id} value={b.id}>
+                            {b.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </Field>
+
               <Field label="Short Description">
                 <Input {...register('shortDescription')} placeholder="One line summary" />
               </Field>
@@ -478,6 +571,76 @@ export function ProductEditor() {
               <Field label="Price" unit="KWD" hint="Kuwaiti Dinar (3 decimals = fils)">
                 <Input type="number" step="0.001" {...register('price')} placeholder="e.g. 24.500" />
               </Field>
+            </CardContent>
+          </Card>
+
+          {/* SEO Management */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">SEO & URL</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="URL Slug" hint="For SEO-friendly URLs">
+                  <Input {...register('slug')} placeholder="glass-tumbler-350ml" />
+                </Field>
+                <Field label="Canonical URL">
+                  <Input {...register('canonicalUrl')} placeholder="https://…" />
+                </Field>
+              </div>
+              <Field label="Meta Title">
+                <Input {...register('metaTitle')} placeholder="SEO title (60 chars max)" />
+              </Field>
+              <Field label="Meta Description">
+                <Textarea rows={2} {...register('metaDescription')} placeholder="SEO description (160 chars max)" />
+              </Field>
+              <Field label="Keywords" hint="Comma separated">
+                <Input {...register('keywords')} placeholder="knife, kitchen, stainless steel" />
+              </Field>
+              <Separator />
+              <p className="text-xs font-medium text-muted-foreground">Open Graph (social sharing)</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="OG Title">
+                  <Input {...register('ogTitle')} placeholder="Defaults to Meta Title" />
+                </Field>
+                <Field label="OG Image URL">
+                  <Input {...register('ogImage')} placeholder="/uploads/…" />
+                </Field>
+              </div>
+              <Field label="OG Description">
+                <Textarea rows={2} {...register('ogDescription')} placeholder="Defaults to Meta Description" />
+              </Field>
+            </CardContent>
+          </Card>
+
+          {/* Homepage merchandising flags */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Homepage & Merchandising Flags</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {([
+                  ['isFeatured', 'Featured Product'],
+                  ['isBestSeller', 'Best Seller'],
+                  ['isNewArrival', 'New Arrival'],
+                  ['isPromotional', 'Promotional'],
+                  ['isClearance', 'Clearance'],
+                  ['isRecommended', 'Recommended'],
+                ] as const).map(([key, label]) => (
+                  <Controller
+                    key={key}
+                    control={control}
+                    name={key}
+                    render={({ field }) => (
+                      <label className="flex cursor-pointer items-center gap-2 rounded-md border p-3 text-sm">
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                        {label}
+                      </label>
+                    )}
+                  />
+                ))}
+              </div>
             </CardContent>
           </Card>
 

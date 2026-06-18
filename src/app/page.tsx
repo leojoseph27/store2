@@ -10,6 +10,8 @@ import { ImportView } from '@/components/pim/import-view'
 import { ExportCenter } from '@/components/pim/export-center'
 import { DepartmentsView } from '@/components/pim/departments-view'
 import { CategoriesView } from '@/components/pim/categories-view'
+import { BrandsView } from '@/components/pim/brands-view'
+import { WarehousesView } from '@/components/pim/warehouses-view'
 import { ReviewQueue } from '@/components/pim/review-queue'
 import { useApp } from '@/lib/store'
 
@@ -31,6 +33,8 @@ export default function Home() {
             {view === 'exports' && <ExportCenter />}
             {view === 'departments' && <DepartmentsView />}
             {view === 'categories' && <CategoriesView />}
+            {view === 'brands' && <BrandsView />}
+            {view === 'warehouses' && <WarehousesView />}
             {view === 'review' && <ReviewQueue />}
           </main>
         </div>

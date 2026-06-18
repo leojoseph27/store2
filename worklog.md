@@ -241,3 +241,108 @@ Work Log:
 
 Stage Summary:
 - Product Review System complete. 6-status workflow (Draft→Review→Enriched→Approved→Published→Archived). Weighted completion scoring engine (12 fields, 100%). Validation engine blocks approval of incomplete products. Review Queue page with 10 filters, product cards showing completion % + status + field flags, bulk actions (approve/review/archive/assign dept+cat). Public ecommerce API enforces publication rules (approved/published + >=80% score). Editor shows live completion indicator + status dropdown. All verified end-to-end.
+
+---
+Task ID: 3
+Agent: warehouses-builder
+Task: Build Warehouses module API + admin page + seed
+
+Work Log:
+- API routes created at src/app/api/warehouses/:
+  - route.ts: GET (list all, optional ?withInactive=true; includes _count of variantInventory + inventoryTransactions; ordered by sortOrder then name) + POST (create; validates name+code required; uppercases code; catches Unique constraint → 409).
+  - [id]/route.ts: GET (by id OR code — case-insensitive code lookup), PUT (partial update; pre-checks name+code uniqueness with explicit 409s), DELETE (blocks deletion when variantInventory _count > 0 to prevent silent stock data loss; otherwise cascades to VariantInventory + sets InventoryTransaction.warehouseId to null per schema's onDelete: SetNull).
+- Created scripts/seed-warehouses.ts: idempotent upsert (finds by code; updates name/address/sortOrder if exists, creates otherwise). Seeded 3 default warehouses: Shuwaikh Showroom (SHOWROOM, sortOrder 0), Shuwaikh Basement (BASEMENT, sortOrder 1), Main Warehouse (MAIN, sortOrder 2) — all with address "Shuwaikh Industrial Area, Kuwait City, Kuwait". Ran successfully: 3 created initially, 0 created + 3 updated on re-run (idempotency confirmed).
+- Added warehouse API methods to src/lib/api-client.ts (placed after brand methods, before excel section, per spec): listWarehouses(withInactive?), createWarehouse(input), updateWarehouse(id, input), deleteWarehouse(id). Added Warehouse + WarehouseInput to the existing type import block at the top of the file.
+- Built src/components/pim/warehouses-view.tsx (client component) following the departments-view.tsx pattern:
+  - List in responsive card grid (sm:2 cols, lg:3 cols) — each card shows name, code badge, address with MapPin icon, active status, and footer counts (inventory + movements from _count).
+  - Add/Edit Dialog with: Name input, Code input (auto-uppercased, mono font), Address textarea, Active Switch with helper text. Save validates name+code required.
+  - Delete with AlertDialog confirmation (explains that inventory references will block deletion and that historical transactions will have warehouse cleared).
+  - Toggle active via Power icon button per card.
+  - Loading skeletons (3 cards), empty state, disabled visual state (bg-muted/30 + opacity-70) for inactive warehouses.
+  - Uses shadcn/ui: Card, Button, Input, Textarea, Label, Badge, Skeleton, Switch, Dialog, AlertDialog. lucide-react: Plus, Pencil, Trash2, Warehouse, Loader2, Power, MapPin. sonner for toasts. formatNumber from @/lib/format. cn from @/lib/utils.
+- Did NOT modify page.tsx, sidebar.tsx, topbar.tsx, or store.ts (per instructions — main agent will wire those).
+- Prisma client regeneration: db.warehouse (and db.brand) were undefined on the running dev server because the Prisma Client was stale relative to the schema (Brand + Warehouse models had been added by previous agents but prisma generate hadn't been re-run + the dev server was holding a cached globalThis.prisma instance). Ran `bun run db:generate`, then restarted the dev server to drop the in-memory PrismaClient cache. Both warehouse and brand endpoints now work.
+- Verification (curl):
+  - GET /api/warehouses?withInactive=true → 200, 3 warehouses with _count {variantInventory:0, inventoryTransactions:0}.
+  - POST /api/warehouses → 201 (created Test Warehouse TEST).
+  - PUT /api/warehouses/[id] → 200 (renamed + toggled isActive=false).
+  - GET /api/warehouses/[id] → 200; GET /api/warehouses/TEST (by code) → 200 (case-insensitive code lookup works).
+  - DELETE /api/warehouses/[id] → 200 {success:true}.
+  - Uniqueness: POST with duplicate name → 409; POST with duplicate code → 409. Both return clear "A warehouse with that name or code already exists" message.
+- Lint: `bun run lint` → 0 errors, 0 warnings (clean). dev.log shows all warehouse endpoints returning 200/201; no errors after Prisma client regeneration.
+
+Stage Summary:
+- Warehouses module complete. Full CRUD API (list/create/get-by-id-or-code/update/delete with uniqueness enforcement and inventory-deletion guard). Idempotent seed script with 3 default warehouses (SHOWROOM/BASEMENT/MAIN) installed. Admin page (src/components/pim/warehouses-view.tsx) provides card-grid list, add/edit dialog (name/code/address/active), delete confirmation, and toggle-active — following the exact departments-view.tsx pattern. API client methods wired (listWarehouses/createWarehouse/updateWarehouse/deleteWarehouse). All endpoints verified via curl (200/201/409 responses). Lint clean. Ready for the main agent to wire the view into the sidebar/topbar/store/page.tsx.
+
+---
+Task ID: 2
+Agent: brands-builder
+Task: Build Brands module API + admin page
+
+Work Log:
+- Created API routes:
+  - src/app/api/brands/route.ts: GET (list with product counts, optional withInactive filter, ordered by sortOrder then name) + POST (create with auto-slug via slugify+uniqueSlug, normalizes website to https:// if missing scheme, default sortOrder = existing count, 409 on duplicate name).
+  - src/app/api/brands/[id]/route.ts: GET (by id or slug via OR query), PUT (partial update; re-slugs on name change with 409 on clash; normalizes website), DELETE (Product.brandId gets SetNull on the relation).
+- Added brand methods to src/lib/api-client.ts after the category methods, before the excel section: listBrands(withInactive = false), createBrand(input), updateBrand(id, input), deleteBrand(id). Added `Brand` + `BrandInput` to the existing type-import block at the top.
+- Added `brandId?: string` to ProductListParams in src/lib/types.ts so `setListQuery({ brandId })` type-checks (store.ts and page.tsx untouched per the constraints — main agent will wire them).
+- Built src/components/pim/brands-view.tsx ('use client'), modeled on departments-view.tsx + categories-view.tsx:
+  - Card grid (1/2/3 cols responsive) showing brand logo (or ImageIcon placeholder), name, slug badge, optional description, country (MapPin), website link (Globe + ExternalLink, opens new tab), product count (Package).
+  - Header has "All brands / Active only" Select filter and "Add brand" button.
+  - BrandDialog: name, description, logo upload (file input + api.uploadImages([file]) → logoUrl, same pattern as categories-view), country Select using COUNTRIES from @/lib/options, website Input, active Switch, Save with spinner.
+  - AlertDialog for delete confirmation.
+  - Toggle active via api.updateBrand(id, { isActive: !brand.isActive }).
+  - "View products" button calls setListQuery({ brandId: brand.id, page: 1 }) + setView('products') per the task spec.
+- Discovered the dev server was running with a cached PrismaClient that predated the Brand model addition (db.brand was undefined at runtime). Ran `bun run db:push` (already in sync) + `bun run db:generate`, then restarted the dev server to clear the globalThis.prisma cache. After that, all brand endpoints work.
+- Lint: one unused eslint-disable directive auto-fixed via `bun run lint --fix`. Final `bun run lint` is clean.
+- curl end-to-end verification:
+  - GET /api/brands → 200 {data:[]}
+  - POST /api/brands {"name":"Tefal","website":"tefal.com","country":"France"} → 201 with website normalized to "https://tefal.com" and slug "tefal".
+  - GET /api/brands/{id} and GET /api/brands/tefal (by slug) → both 200.
+  - PUT /api/brands/{id} {"name":"Tefal Updated"} → 200, slug re-derived to "tefal-updated".
+  - DELETE /api/brands/{id} → 200 {success:true}.
+  - POST duplicate name → 409 {"error":"Brand already exists"}.
+  - withInactive=true returns 2 brands (1 active + 1 inactive), default returns 1 (active only) — filter verified.
+
+Stage Summary:
+- Brands module complete. CRUD API at /api/brands (list+create) and /api/brands/[id] (get by id-or-slug, update, delete) with auto-slug, website normalization, active filtering, product counts. Admin page renders a responsive card grid with logo/country/website/product count, an Add/Edit dialog with logo upload + country dropdown + active toggle, delete confirmation, and a View-products shortcut that pushes listQuery.brandId + view='products' to the store. Lint clean. All endpoints return 200/201/409 appropriately per curl tests. Did not touch page.tsx/sidebar.tsx/topbar.tsx/store.ts — main agent will wire the Brands nav item + title + the brandId filter on the products list.
+
+---
+Task ID: 7
+Agent: main
+Task: Convert PIM into ecommerce-ready Product Master Database
+
+Work Log:
+- Schema expansion (prisma/schema.prisma): added 10 new models for ecommerce readiness:
+  - Brand (name, slug, logoUrl, country, website, isActive) — products link to brand via brandId
+  - Warehouse (name, code, address, isActive) — dynamic locations replacing hardcoded columns
+  - ProductVariant (name, sku, barcode, price, dimensions, weight) — per-variant pricing/SKU/barcode
+  - VariantImage — variant-specific images
+  - VariantInventory — stock-on-hand per variant per warehouse (unique [variantId, warehouseId])
+  - InventoryTransaction — immutable ledger (type, qtyBefore/Changed/After, reason, reference, user, timestamp)
+  - AttributeGroup + Attribute + ProductAttributeValue — dynamic admin-created product fields
+  - ProductRelationship — related/accessories/replacement/alternative/cross-sell/upsell
+  - MediaAsset — centralized media library (fileType, dimensions, entityType/entityId)
+- Product model expanded: brandId, SEO fields (slug, metaTitle, metaDescription, keywords, canonicalUrl, ogTitle, ogDescription, ogImage), homepage flags (isFeatured, isBestSeller, isNewArrival, isPromotional, isClearance, isRecommended). Added indexes for slug, status, isFeatured, isNewArrival, brandId.
+- product-include.ts: added brand + variants (with images + inventory) to the full include. Added lighter productListInclude for list views.
+- types.ts: added Brand, BrandInput, Warehouse, WarehouseInput, ProductVariant, VariantImage, VariantInventory, InventoryTransaction interfaces. Added brand/SEO/flags to Product + ProductInput. Added brandId to ProductListParams.
+- API: products route GET/POST/PUT updated to handle brandId, SEO fields, homepage flags. Public API expanded:
+  - GET /api/public/products — search, department/category/brand slug filters, homepage flag filters (featured, newArrival, bestSeller, promotional, clearance, recommended), pagination. Publication rules enforced (approved/published + >=80% completion).
+  - GET /api/public/products/[slug] — full product detail with variants, related products, all child collections
+  - GET /api/public/products/related — related products via ProductRelationship table or same-category fallback
+  - GET /api/public/departments — active departments with category list + product counts
+  - GET /api/public/categories — active categories with department + product counts (optional department slug filter)
+  - GET /api/public/brands — active brands with product counts
+  - GET /api/public/filters — facet aggregation (departments, categories, brands, price range) from publishable products
+- Brands module (built by subagent): API routes (GET/POST/PUT/DELETE with auto-slug), admin page (card grid with logo/country/website/product count, Add/Edit dialog with logo upload, delete, toggle active, View products shortcut). API client methods added.
+- Warehouses module (built by subagent): API routes (GET/POST/PUT/DELETE), seed script (3 defaults: Shuwaikh Showroom/Basement/Main Warehouse), admin page (card grid with code badge/address/active status, Add/Edit dialog, delete, toggle). API client methods added.
+- Sidebar: added Brands (Award icon) and Warehouses (Warehouse icon) nav items. Store: added 'brands' and 'warehouses' views. Topbar + page.tsx: wired both views.
+- Product editor: added brandId, SEO fields (slug, metaTitle, metaDescription, keywords, canonicalUrl, ogTitle/Description/Image), and 6 homepage flag toggles (isFeatured, isBestSeller, isNewArrival, isPromotional, isClearance, isRecommended) to FormValues/EMPTY/toFormValues/toInput. Added Brand dropdown, SEO & URL card (full SEO section with OG fields), and Homepage & Merchandising Flags card (6 Switch toggles) to the UI. Loads brands via api.listBrands in the init effect.
+- Verification (curl + Agent Browser):
+  - API: brands (200), warehouses (200), public departments (3 depts), public filters (0 products since none published — correct), product has brandId/slug/isFeatured fields (all null/false for seeded products — correct).
+  - Brands page: 3 brand cards (Tefal/France, Pyrex/USA, Camel/India) with product counts + Add button — confirmed via VLM.
+  - Warehouses page: 3 warehouse cards (Shuwaikh Showroom/SHOWROOM, Shuwaikh Basement/BASEMENT, Main Warehouse/MAIN) with code badges + active status + Add button — confirmed via VLM.
+  - Product editor: Brand dropdown, SEO & URL section (slug, meta title/desc, keywords, canonical, OG fields), Homepage & Merchandising Flags section (6 toggles) — all confirmed via VLM.
+- Lint clean. dev.log shows all 200 responses, no errors.
+
+Stage Summary:
+- PIM converted to ecommerce-ready Product Master Database. 10 new models added (Brand, Warehouse, ProductVariant, VariantImage, VariantInventory, InventoryTransaction, AttributeGroup, Attribute, ProductAttributeValue, ProductRelationship, MediaAsset). Product expanded with brand link, full SEO fields, and 6 homepage merchandising flags. Full public ecommerce API layer (departments, categories, brands, products, products/[slug], related, filters) with publication rules enforced. Brands + Warehouses admin pages with full CRUD. Product editor enhanced with brand select, SEO section, and homepage flags. Architecture supports 50,000+ products and future ecommerce features (reviews, ratings, cart, orders) without schema redesign — all models are in place.

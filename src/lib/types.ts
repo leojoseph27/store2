@@ -86,6 +86,100 @@ export interface ProductImage {
   sortOrder?: number
 }
 
+export interface Brand {
+  id: string
+  name: string
+  slug: string
+  description: string | null
+  logoUrl: string | null
+  country: string | null
+  website: string | null
+  isActive: boolean
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+  _count?: { products: number }
+}
+
+export interface BrandInput {
+  name: string
+  description?: string | null
+  logoUrl?: string | null
+  country?: string | null
+  website?: string | null
+  isActive?: boolean
+  sortOrder?: number
+}
+
+export interface Warehouse {
+  id: string
+  name: string
+  code: string
+  address: string | null
+  isActive: boolean
+  sortOrder: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface WarehouseInput {
+  name: string
+  code: string
+  address?: string | null
+  isActive?: boolean
+  sortOrder?: number
+}
+
+export interface ProductVariant {
+  id?: string
+  productId?: string
+  name: string
+  sku?: string | null
+  barcode?: string | null
+  price?: number | null
+  length?: number | null
+  width?: number | null
+  height?: number | null
+  weight?: number | null
+  isActive?: boolean
+  sortOrder?: number
+  images?: VariantImage[]
+  inventory?: VariantInventory[]
+}
+
+export interface VariantImage {
+  id?: string
+  imageUrl: string
+  isPrimary?: boolean
+  sortOrder?: number
+}
+
+export interface VariantInventory {
+  id?: string
+  warehouseId: string
+  warehouseName?: string
+  quantity: number
+}
+
+export interface InventoryTransaction {
+  id: string
+  productId: string | null
+  variantId: string | null
+  warehouseId: string | null
+  type: string
+  quantityBefore: number
+  quantityChanged: number
+  quantityAfter: number
+  reason: string | null
+  referenceNumber: string | null
+  notes: string | null
+  user: string
+  createdAt: string
+  productName?: string
+  variantName?: string
+  warehouseName?: string
+}
+
 export interface Product {
   id: string
   sr: number | null
@@ -111,9 +205,27 @@ export interface Product {
   primaryImageUrl: string | null
   departmentId: string | null
   categoryId: string | null
+  brandId: string | null
   status: 'draft' | 'review' | 'enriched' | 'approved' | 'published' | 'archived'
+  // SEO
+  slug: string | null
+  metaTitle: string | null
+  metaDescription: string | null
+  keywords: string | null
+  canonicalUrl: string | null
+  ogTitle: string | null
+  ogDescription: string | null
+  ogImage: string | null
+  // Homepage flags
+  isFeatured: boolean
+  isBestSeller: boolean
+  isNewArrival: boolean
+  isPromotional: boolean
+  isClearance: boolean
+  isRecommended: boolean
   department?: Department | null
   category?: Category | null
+  brand?: Brand | null
   createdAt: string
   updatedAt: string
   features: ProductFeature[]
@@ -123,6 +235,7 @@ export interface Product {
   materials: ProductMaterial[]
   additionalInfos: ProductAdditionalInfo[]
   images: ProductImage[]
+  variants?: ProductVariant[]
 }
 
 // Payload used when creating / updating a product through the API.
@@ -149,7 +262,24 @@ export interface ProductInput {
   totalWarehouses?: number
   departmentId?: string | null
   categoryId?: string | null
+  brandId?: string | null
   status?: 'draft' | 'review' | 'enriched' | 'approved' | 'published' | 'archived'
+  // SEO
+  slug?: string | null
+  metaTitle?: string | null
+  metaDescription?: string | null
+  keywords?: string | null
+  canonicalUrl?: string | null
+  ogTitle?: string | null
+  ogDescription?: string | null
+  ogImage?: string | null
+  // Homepage flags
+  isFeatured?: boolean
+  isBestSeller?: boolean
+  isNewArrival?: boolean
+  isPromotional?: boolean
+  isClearance?: boolean
+  isRecommended?: boolean
   features?: ProductFeature[]
   specifications?: ProductSpecification[]
   applications?: ProductApplication[]
@@ -178,6 +308,7 @@ export interface ProductListParams {
   outOfStockOnly?: boolean
   departmentId?: string
   categoryId?: string
+  brandId?: string
   status?: string
   reviewFilter?: string // needs-review | missing-images | missing-desc | missing-arabic | missing-features | missing-specs | missing-dept | missing-cat | low-score
   ids?: string[]
