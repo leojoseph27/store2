@@ -1,0 +1,549 @@
+   400→   400→Green   "Normal"        emerald Normal customer
+   401→   401→Yellow  "Warning"       amber   Previous issues
+   402→   402→Red     "High Risk"     rose    Serious problems
+   403→   403→
+   404→   404→Order Warning Banners
+   405→   405→When viewing an order detail:
+   406→   406→
+   407→   407→Risk
+   408→   408→Banner Text
+   409→   409→Color
+   410→   410→RED     "High Risk Customer. Verify customer before dispatching goods." red
+   411→   411→YELLOW  "Customer has previous order issues. Review customer history before processing."        amber
+   412→   412→GREEN   (no banner)     —
+   413→   413→
+   414→   414→Banners also show: Risk Reason, Risk Evidence, Risk Notes, Flagged By, Flagged At
+   415→   415→
+   416→   416→Auto-stamping
+   417→   417→When riskLevel changes via PUT /api/customers/[id]:
+   418→   418→
+   419→   419→riskFlaggedAt = current timestamp
+   420→   420→riskFlaggedBy = current user's email
+   421→   421→Same-level updates do NOT re-stamp
+   422→   422→SECTION 9 — SETTINGS
+   423→   423→File: src/components/pim/settings-view.tsx
+   424→   424→
+   425→   425→Settings Home (when no section selected)
+   426→   426→User Information card (avatar, name, email, role)
+   427→   427→System Status card (health check, DB latency)
+   428→   428→Configuration Summary card (counts: departments, categories, users)
+   429→   429→Quick Links grid (shortcut cards to each section)
+   430→   430→Section Groups (3 groups, 7 sections)
+   431→   431→Catalog
+   432→   432→Section
+   433→   433→Component
+   434→   434→Purpose
+   435→   435→Departments     DepartmentsView CRUD for top-level catalog hierarchy
+   436→   436→Categories      CategoriesView  CRUD for categories within departments
+   437→   437→
+   438→   438→Operations
+   439→   439→Section
+   440→   440→Component
+   441→   441→Purpose
+   442→   442→Export Center   ExportCenter    4 export modes, filters, job history, progress tracking
+   443→   443→Recycle Bin     RecycleBinView  Restore/delete archived products
+   444→   444→
+   445→   445→Administration
+   446→   446→Section
+   447→   447→Component
+   448→   448→Purpose
+   449→   449→Users & Roles   UsersView       User CRUD, 6 roles, RBAC
+   450→   450→Audit Log       AuditLog        Paginated activity trail (50/page)
+   451→   451→System Monitor  SystemMonitorView       Health, DB, storage, services, catalog overview, inventory value
+   452→   452→
+   453→   453→No Brands section — removed (company sells only own products).
+   454→   454→No Suppliers/Purchase Orders — removed (ERP handles these).
+   455→   455→No Legacy group — removed entirely.
+   456→   456→
+   457→   457→SECTION 10 — SEARCH SYSTEM
+   458→   458→File: src/components/pim/global-search.tsx + src/app/api/search/route.ts
+   459→   459→
+   460→   460→Entry Points
+   461→   461→Header "Search" button (opens dialog)
+   462→   462→Keyboard shortcut: ⌘K (Mac) / Ctrl+K (Windows)
+   463→   463→No sidebar search trigger (removed)
+   464→   464→Search Scopes (9)
+   465→   465→Scope
+   466→   466→Entity Searched
+   467→   467→Routes To
+   468→   468→Products        Product (name, ND, barcode, itemCode, slug)     Product Editor
+   469→   469→Orders  Order (orderNumber)     Ecommerce view
+   470→   470→Customers       Customer (name, email, phone, normalizedPhone)  Ecommerce view
+   471→   471→Invoices        Invoice (invoiceNumber) Ecommerce view
+   472→   472→Categories      Category (name) Settings → Categories
+   473→   473→Departments     Department (name)       Settings → Departments
+   474→   474→Barcodes        Product (barcode match) Products (filtered)
+   475→   475→ND Numbers      Product (ndNumber match)        Products (filtered)
+   476→   476→Item Codes      Product (itemCode match)        Products (filtered)
+   477→   477→
+   478→   478→Removed scopes: Brands, Suppliers, Purchase Orders.
+   479→   479→
+   480→   480→Phone Normalization
+   481→   481→File: src/lib/phone.ts
+   482→   482→
+   483→   483→normalizePhone() strips non-digits, leading "00", and Kuwait "965" prefix. Both phone and normalizedPhone fields are searched. All formats (+965XXXXXXXX, 00965XXXXXXXX, 965XXXXXXXX, local number) match the same customer.
+   484→   484→
+   485→   485→Behavior
+   486→   486→200ms debounce + AbortController cancellation
+   487→   487→Minimum 2 characters
+   488→   488→Keyboard navigation (↑/↓/Enter/Esc)
+   489→   489→Scope chips with live match counts
+   490→   490→Loading skeletons, empty hint, no-match state, error state
+   491→   491→SECTION 11 — DATABASE STRUCTURE
+   492→   492→File: prisma/schema.prisma
+   493→   493→
+   494→   494→Active Models (used in UI)
+   495→   495→Model
+   496→   496→Purpose
+   497→   497→Used By
+   498→   498→Product Core product entity     Products, Editor, Dashboard, Public API
+   499→   499→ProductFeature  Multi-value features    Product Editor
+   500→   500→ProductSpecification    Multi-value specs       Product Editor
+   501→   501→ProductApplication      Multi-value applications        Product Editor
+   502→   502→ProductColor    Color tags      Product Editor
+   503→   503→ProductMaterial Material tags   Product Editor
+   504→   504→ProductAdditionalInfo   Additional info tags    Product Editor
+   505→   505→ProductImage    Product images  Product Editor, Image Manager
+   506→   506→Department      Top-level catalog       Settings, Dashboard, Products filter
+   507→   507→Category        Sub-level catalog       Settings, Dashboard, Products filter
+   508→   508→Customer        Ecommerce customer      Ecommerce → Customers
+   509→   509→Order   Ecommerce order Ecommerce → Orders
+   510→   510→OrderItem       Order line items        Order detail
+   511→   511→Invoice Invoice record  Ecommerce → Invoices
+   512→   512→User    Staff accounts  Settings → Users
+   513→   513→ActivityLog     Audit trail     Settings → Audit Log
+   514→   514→ImportLog       Import history  Import
+   515→   515→ExportJob       Export job tracking     Export Center
+   516→   516→
+   517→   517→Hidden Models (exist in DB, NOT in UI)
+   518→   518→Model
+   519→   519→Purpose
+   520→   520→Why Hidden
+   521→   521→Brand   Product brands  Company sells only own products
+   522→   522→Supplier        Vendor management       ERP handles procurement
+   523→   523→PurchaseOrder   PO lifecycle    ERP handles purchasing
+   524→   524→PurchaseOrderItem       PO line items   ERP handles purchasing
+   525→   525→Warehouse       Warehouse locations     Single warehouse mode
+   526→   526→ProductVariant  Product variants        Not implemented in UI
+   527→   527→VariantImage    Variant images  Not implemented
+   528→   528→VariantInventory        Per-variant stock       Not implemented
+   529→   529→InventoryTransaction    Stock ledger entries    Used internally by inventory API, not directly in UI
+   530→   530→StockTransfer   Inter-warehouse transfers       Removed (single warehouse)
+   531→   531→StockTransferItem       Transfer line items     Removed
+   532→   532→ReorderLevel    Reorder thresholds      Not implemented
+   533→   533→AttributeGroup  Dynamic attributes      Not implemented
+   534→   534→Attribute       Attribute definitions   Not implemented
+   535→   535→ProductAttributeValue   Attribute values        Not implemented
+   536→   536→ProductRelationship     Related products        Not implemented
+   537→   537→MediaAsset      Media library   Not implemented
+   538→   538→Notification    User notifications      Not implemented
+   539→   539→
+   540→   540→Critical Relationships
+   541→   541→Product
+   542→   542→  ├── Department (SetNull on delete)
+   543→   543→  ├── Category (SetNull on delete)
+   544→   544→  ├── ProductFeature[] (Cascade)
+   545→   545→  ├── ProductSpecification[] (Cascade)
+   546→   546→  ├── ProductApplication[] (Cascade)
+   547→   547→  ├── ProductColor[] (Cascade)
+   548→   548→  ├── ProductMaterial[] (Cascade)
+   549→   549→  ├── ProductAdditionalInfo[] (Cascade)
+   550→   550→  ├── ProductImage[] (Cascade)
+   551→   551→  └── OrderItem[] (SetNull on delete)
+   552→   552→
+   553→   553→Customer
+   554→   554→  └── Order[] (Cascade on delete)
+   555→   555→
+   556→   556→Order
+   557→   557→  ├── Customer (Cascade)
+   558→   558→  ├── OrderItem[] (Cascade)
+   559→   559→  └── Invoice[] (Cascade)
+   560→   560→
+   561→   561→Stock Fields on Product
+   562→   562→Field
+   563→   563→Type
+   564→   564→Default
+   565→   565→Editable in UI
+   566→   566→Computed
+   567→   567→shuwaikhShowroom        Int     0       ✅       No
+   568→   568→shuwaikhBasement        Int     0       ✅       No
+   569→   569→totalWarehouses Int     0       ❌ Read-only     ✅ = showroom + basement
+   570→   570→lowStockThreshold       Int     10      ✅       No
+   571→   571→isVisible       Boolean true    ✅       No
+   572→   572→
+   573→   573→Customer Risk Fields
+   574→   574→Field
+   575→   575→Type
+   576→   576→Default
+   577→   577→riskLevel       String  "green"
+   578→   578→riskReason      String? null
+   579→   579→riskEvidence    String? null
+   580→   580→riskNotes       String? null
+   581→   581→riskFlaggedBy   String? null
+   582→   582→riskFlaggedAt   DateTime?       null
+   583→   583→normalizedPhone String? null (indexed)
+   584→   584→
+   585→   585→SECTION 12 — API SURFACE
+   586→   586→Products Module
+   587→   587→Route
+   588→   588→Methods
+   589→   589→Purpose
+   590→   590→Caller
+   591→   591→/api/products   GET, POST       List (paginated, filtered) + Create     Products view, Quick Stock Update
+   592→   592→/api/products/[id]      GET, PUT, DELETE        Get/Update/Delete single product        Product Editor
+   593→   593→/api/products/bulk      POST    Bulk delete/move/setStatus/assignDept/assignCat/updateStock/updatePrice/updateVisibility/updateBrand    Products view
+   594→   594→/api/products/bulk-stock        POST    Bulk stock adjustment (add/subtract)    Quick Stock Update
+   595→   595→/api/products/stats     GET     Dashboard KPIs (total, visible, hidden, low, out, stock sums)   Dashboard
+   596→   596→/api/products/review-stats      GET     Completion stats (missing fields, avg score)    Catalog Health
+   597→   597→
+   598→   598→Inventory Module
+   599→   599→Route
+   600→   600→Methods
+   601→   601→Purpose
+   602→   602→/api/inventory/dashboard        GET     Inventory value, units, low/out, warehouse breakdown
+   603→   603→/api/inventory/transactions     GET     Paginated stock ledger
+   604→   604→/api/inventory/adjust   POST    Record stock adjustment (writes to ledger)
+   605→   605→/api/inventory/transfers        GET, POST       List/create stock transfers (hidden in UI)
+   606→   606→/api/inventory/transfers/[id]   GET, PATCH      Transfer detail/status update
+   607→   607→
+   608→   608→Ecommerce Module
+   609→   609→Route
+   610→   610→Methods
+   611→   611→Purpose
+   612→   612→/api/orders     GET, POST       List (filtered) + Create order
+   613→   613→/api/orders/[id]        GET, PUT, DELETE        Get/Update status/Delete order
+   614→   614→/api/customers  GET, POST       List (search by name/email/phone/normalizedPhone) + Create
+   615→   615→/api/customers/[id]     GET, PUT, DELETE        Get (with orders) / Update (risk flags) / Delete
+   616→   616→/api/invoices   GET     List invoices
+   617→   617→/api/invoices/[id]      GET     Invoice detail with order + customer
+   618→   618→/api/ecommerce/stats    GET     Orders today/week, revenue today/month, status breakdown, risk breakdown
+   619→   619→
+   620→   620→Settings Module
+   621→   621→Route
+   622→   622→Methods
+   623→   623→Purpose
+   624→   624→/api/departments        GET, POST       CRUD
+   625→   625→/api/departments/[id]   GET, PUT, DELETE        
+   626→   626→/api/departments/[id]/stats     GET     Per-department analytics
+   627→   627→/api/categories GET, POST       CRUD
+   628→   628→/api/categories/[id]    GET, PUT, DELETE        
+   629→   629→/api/users      GET, POST       User CRUD
+   630→   630→/api/users/[id] GET, PUT, DELETE        
+   631→   631→/api/activity-log       GET     Paginated audit log
+   632→   632→/api/health     GET     System health (DB, storage)
+   633→   633→/api/exports    GET, POST, DELETE       Export job list/create/delete
+   634→   634→/api/exports/[id]       GET     Job status
+   635→   635→/api/exports/[id]/download      GET     Download completed export
+   636→   636→/api/exports/preview    POST    Preview estimate
+   637→   637→/api/exports/standard   POST    Standard export job
+   638→   638→/api/exports/advanced   POST    Advanced export job
+   639→   639→/api/exports/catalog    POST    Catalog export job
+   640→   640→/api/exports/full-catalog       POST    Full catalog export job
+   641→   641→
+   642→   642→Import/Upload
+   643→   643→Route
+   644→   644→Methods
+   645→   645→Purpose
+   646→   646→/api/import/preview     POST    Parse Excel + suggest mappings
+   647→   647→/api/import/excel       POST    Run import (batch, skipErrors)
+   648→   648→/api/upload/image       POST    Image upload (sharp compression + thumbnail)
+   649→   649→/api/export/excel       GET     Legacy synchronous export (deprecated)
+   650→   650→
+   651→   651→Auth
+   652→   652→Route
+   653→   653→Methods
+   654→   654→Purpose
+   655→   655→/api/auth/login POST, DELETE    Login (rate-limited 10/15min) + Logout
+   656→   656→/api/auth/me    GET     Current user check
+   657→   657→/api/auth/change-password       POST    Password change
+   658→   658→
+   659→   659→Search
+   660→   660→Route
+   661→   661→Methods
+   662→   662→Purpose
+   663→   663→/api/search     GET     Universal search across 7 entity types
+   664→   664→
+   665→   665→Public (Website) APIs
+   666→   666→Route
+   667→   667→Methods
+   668→   668→Purpose
+   669→   669→/api/public/products    GET     Products (isVisible=true, status in approved/published, completion ≥ 80%)
+   670→   670→/api/public/products/[slug]     GET     Single product by slug
+   671→   671→/api/public/products/related    GET     Related products
+   672→   672→/api/public/categories  GET     Active categories
+   673→   673→/api/public/departments GET     Active departments
+   674→   674→/api/public/brands      GET     Active brands
+   675→   675→/api/public/filters     GET     Available filter facets
+   676→   676→
+   677→   677→Hidden APIs (exist but not called from UI)
+   678→   678→Route
+   679→   679→Purpose
+   680→   680→/api/suppliers, /api/suppliers/[id]     Supplier CRUD (ERP-owned)
+   681→   681→/api/purchase-orders, /api/purchase-orders/[id], /api/purchase-orders/[id]/receive      PO CRUD (ERP-owned)
+   682→   682→/api/warehouses, /api/warehouses/[id]   Warehouse CRUD (single warehouse)
+   683→   683→/api/brands, /api/brands/[id]   Brand CRUD (not used)
+   684→   684→
+   685→   685→SECTION 13 — REMOVED FEATURES
+   686→   686→Feature
+   687→   687→Removed From
+   688→   688→Database Preserved
+   689→   689→Reason
+   690→   690→Brands module   Sidebar, Settings, Product Editor, Search, Dashboard    ✅ Brand table   Company sells only own products
+   691→   691→Suppliers       Sidebar, Settings       ✅ Supplier table        ERP handles vendor management
+   692→   692→Purchase Orders Sidebar, Settings, Quick Actions        ✅ PO tables     ERP handles procurement
+   693→   693→Publishing Pipeline     Dashboard widget        N/A     No approval workflow; simplified to Active/Hidden
+   694→   694→6-stage status workflow Product Editor  ✅ status field  Replaced with 2 options: Active/Hidden
+   695→   695→Warehouses tab  Inventory       ✅ Warehouse table       Single warehouse mode
+   696→   696→Valuation tab   Inventory       N/A     Moved to System Monitor
+   697→   697→Legacy group    Settings        N/A     All items removed from UI
+   698→   698→Sidebar search trigger  Sidebar N/A     Duplicate of header search
+   699→   699→Transfers tab   Inventory       ✅ StockTransfer table   Single warehouse, no transfers
+   700→   700→
+   701→   701→SECTION 14 — KNOWN DECISIONS
+   702→   702→#
+   703→   703→Decision
+   704→   704→Rationale
+   705→   705→1       Single company products only    Company sells own brand; no multi-brand management needed
+   706→   706→2       No brands module        Not needed; all products are the company's own
+   707→   707→3       No supplier management  ERP handles procurement and vendor relationships
+   708→   708→4       No purchase orders      ERP handles purchasing workflow
+   709→   709→5       One warehouse operation Single physical location (Shuwaikh); no multi-warehouse
+   710→   710→6       Website-focused inventory       Stock is managed for ecommerce availability, not ERP accounting
+   711→   711→7       Total Stock = Showroom + Basement       Auto-calculated; never independently set
+   712→   712→8       Quick Stock Update uses adjustment model        +7 adds, -3 removes; not replacement
+   713→   713→9       Visibility = Active/Hidden      No publishing pipeline; products are either visible or hidden
+   714→   714→10      Customer risk flags (Green/Yellow/Red)  Internal warning system; no automatic blocking
+   715→   715→11      Phone normalization (Kuwait 965)        All phone formats match the same customer
+   716→   716→12      Public API requires completion ≥ 80%    Only complete products appear on website
+   717→   717→13      Independent scroll containers   Sidebar and workspace scroll independently
+   718→   718→14      Header-only search (⌘K) No duplicate search systems
+   719→   719→15      KPI cards use break-all Large currency values wrap without overflow
+   720→   720→
+   721→   721→SECTION 15 — OPEN ISSUES
+   722→   722→#
+   723→   723→Issue
+   724→   724→Severity
+   725→   725→Details
+   726→   726→1       0% SEO completeness     🔴 High  All 512 products lack slugs, meta titles, meta descriptions
+   727→   727→2       1% image completeness   🔴 High  508 of 512 products have no images
+   728→   728→3       2% description completeness     🔴 High  500 products lack descriptions
+   729→   729→4       3% stock completeness   🟡 Medium        499 products have zero stock
+   730→   730→5       0% website-ready products       🔴 High  0 products meet 80% completion threshold for public API
+   731→   731→6       39 API routes lack try/catch    🟡 Medium        Prisma errors surface as unstructured 500s
+   732→   732→7       48 mutation routes lack audit logging   🟡 Medium        Only auth + users routes log activity
+   733→   733→8       No PDF invoice generation       🟢 Low   Download/Print buttons show toast.info
+   734→   734→9       Export engine not streaming     🟢 Low   OOM risk with >10k products
+   735→   735→10      In-memory rate limiter  🟢 Low   Single-process only; needs Redis for multi-instance
+   736→   736→11      No Prisma migrations    🟢 Low   Using db push only; no version-controlled migration history
+   737→   737→12      PurchaseOrderItem.productId → Cascade   🟢 Low   Deleting a product destroys PO line items
+   738→   738→
+   739→   739→SECTION 16 — REBUILD INSTRUCTIONS
+   740→   740→If the project were deleted, rebuild in this order:
+   741→   741→
+   742→   742→1. Foundation
+   743→   743→
+   744→   744→- Next.js 16 App Router + TypeScript + Tailwind CSS 4 + shadcn/ui (New York)
+   745→   745→- Prisma ORM with SQLite (dev) / PostgreSQL (prod)
+   746→   746→- Zustand for SPA state
+   747→   747→- Bun runtime
+   748→   748→
+   749→   749→2. Database Schema
+   750→   750→- Product model with: productName, productOverview, shortDescription,
+   751→   751→  exceedEnglishDescription, exceedArabicDescription, ndNumber, barcode,
+   752→   752→  itemCode, length, width, height, diameter, volume, madeIn, pcs, price,
+   753→   753→  shuwaikhShowroom, shuwaikhBasement, totalWarehouses (computed),
+   754→   754→  lowStockThreshold, isVisible, status, primaryImageUrl,
+   755→   755→  departmentId, categoryId, brandId (unused), SEO fields, homepage flags
+   756→   756→- Child tables: ProductFeature, ProductSpecification, ProductApplication,
+   757→   757→  ProductColor, ProductMaterial, ProductAdditionalInfo, ProductImage
+   758→   758→- Department, Category (hierarchy)
+   759→   759→- Customer (with riskLevel, riskReason, riskEvidence, riskNotes,
+   760→   760→  riskFlaggedBy, riskFlaggedAt, normalizedPhone)
+   761→   761→- Order, OrderItem, Invoice
+   762→   762→- User, ActivityLog, ImportLog, ExportJob
+   763→   763→- Hidden tables: Brand, Supplier, PurchaseOrder, Warehouse, etc.
+   764→   764→
+   765→   765→3. Navigation (Store)
+   766→   766→View union: dashboard | products | editor | catalog-health | ecommerce |
+   767→   767→            inventory | import | settings
+   768→   768→SettingsSection: departments | categories | exports | recycle-bin |
+   769→   769→                 users | audit | system-monitor
+   770→   770→
+   771→   771→4. Sidebar (7 items)
+   772→   772→Dashboard, Products, Catalog Health, Inventory, Ecommerce, Import, Settings
+   773→   773→
+   774→   774→5. Stock Logic
+   775→   775→- totalWarehouses = shuwaikhShowroom + shuwaikhBasement (ALWAYS)
+   776→   776→- Product Editor: Total Stock is read-only, auto-computed via onChange
+   777→   777→- API create/update: server computes totalWarehouses from showroom + basement
+   778→   778→- Bulk stock API: adjusts shuwaikhShowroom, recomputes totalWarehouses
+   779→   779→- Stock status: getStockStatus() checks isVisible + totalWarehouses + lowStockThreshold
+   780→   780→
+   781→   781→6. Ecommerce Logic
+   782→   782→
+   783→   783→- Orders: 8 statuses (pending → confirmed → processing → packed → shipped →
+   784→   784→  out_for_delivery → delivered → cancelled)
+   785→   785→- Customers: phone normalization (strip 965), risk flags (green/yellow/red)
+   786→   786→- Invoices: linked to orders
+   787→   787→
+   788→   788→7. Settings Structure
+   789→   789→3 groups, 7 sections:
+   790→   790→- Catalog: Departments, Categories
+   791→   791→- Operations: Export Center, Recycle Bin
+   792→   792→- Administration: Users & Roles, Audit Log, System Monitor (includes Inventory Value)
+   793→   793→
+   794→   794→8. Search
+   795→   795→
+   796→   796→Header-only (⌘K). 9 scopes: Products, Orders, Customers, Invoices,
+   797→   797→Categories, Departments, Barcodes, ND Numbers, Item Codes.
+   798→   798→No Brands, no Suppliers, no Purchase Orders.
+   799→   799→
+   800→   800→9. Layout
+   801→   801→
+   802→   802→- h-screen flex-col overflow-hidden (root)
+   803→   803→- flex flex-1 overflow-hidden (content row)
+   804→   804→- Sidebar: lg:static lg:h-full, nav overflow-y-auto
+   805→   805→- Main: flex-1 overflow-y-auto
+   806→   806→- Independent scroll containers
+   807→   807→
+   808→   808→10. Removed from UI
+   809→   809→
+   810→   810→- Brands (all UI removed, table preserved)
+   811→   811→- Suppliers (moved to hidden, table preserved)
+   812→   812→- Purchase Orders (moved to hidden, tables preserved)
+   813→   813→- Publishing Pipeline (removed entirely)
+   814→   814→- Warehouses tab (removed, table preserved)
+   815→   815→- Transfers tab (removed, table preserved)
+   816→   816→- Legacy group (removed from Settings)
+   817→   817→- Sidebar search trigger (removed, header-only)
+   818→   818→
+   819→   819→SECTION 17 — FINAL SYSTEM BLUEPRINT
+   820→   820→
+   821→   821→PIM STUDIO — ECOMMERCE PRODUCT INFORMATION MANAGEMENT
+   822→   822→│
+   823→   823→├── 🔍 Global Search (⌘K, header-only)
+   824→   824→│   └── 9 scopes: Products, Orders, Customers, Invoices,
+   825→   825→│       Categories, Departments, Barcodes, ND Numbers, Item Codes
+   826→   826→│
+   827→   827→├── SIDEBAR (7 items)
+   828→   828→│   ├── Dashboard
+   829→   829→│   │   ├── Product KPIs (5): Total, Visible, Hidden, Low Stock, Out of Stock
+   830→   830→│   │   ├── Ecommerce KPIs (4): Orders Today, Orders This Week, Revenue Today, Revenue This Month
+   831→   831→│   │   ├── Quick Actions (3): New Product, Import, Export
+   832→   832→│   │   ├── Stock Breakdown (Showroom vs Basement bars)
+   833→   833→│   │   └── Department → Category inventory tree
+   834→   834→│   │
+   835→   835→│   ├── Products
+   836→   836→│   │   ├── Quick Status Filters (5): All, Visible, Hidden, Low Stock, Out of Stock (with counts)
+   837→   837→│   │   ├── Search (debounced 350ms)
+   838→   838→│   │   ├── Department → Category cascading filter
+   839→   839→│   │   ├── Price range + In-stock filter (popover)
+   840→   840→│   │   ├── Table: Select, Image, Name, ND, Dept/Cat, Price, Stock badge, Updated, Actions
+   841→   841→│   │   ├── Bulk Actions: Move, Hide/Show, Export selected, Delete
+   842→   842→│   │   ├── Export: Export all → Export Center job
+   843→   843→│   │   └── Product Editor (full-page)
+   844→   844→│   │       ├── Header Summary (name, price, stock, save/cancel)
+   845→   845→│   │       ├── General Information (dept, cat, visibility, SR, ND, barcode, itemCode, descriptions, Arabic)
+   846→   846→│   │       ├── Dimensions & Origin (L/W/H/diameter/volume/PCS/price/country)
+   847→   847→│   │       ├── SEO & URL (slug, canonical, metaTitle, metaDesc, keywords, OG)
+   848→   848→│   │       ├── Homepage Flags (6 toggles)
+   849→   849→│   │       ├── Features / Specs / Applications (3 drag-reorder repeaters)
+   850→   850→│   │       ├── Colors / Materials / Additional Info (comboboxes + tag editor)
+   851→   851→│   │       ├── Media (drag-drop upload, reorder, set primary)
+   852→   852→│   │       ├── Inventory & Visibility
+   853→   853→│   │       │   ├── Shuwaikh Showroom (editable)
+   854→   854→│   │       │   ├── Shuwaikh Basement (editable)
+   855→   855→│   │       │   ├── Total Stock (READ-ONLY = Showroom + Basement)
+   856→   856→│   │       │   ├── Low Stock Threshold (editable, default 10)
+   857→   857→│   │       │   └── Visible on Website (switch)
+   858→   858→│   │       ├── Primary Image preview
+   859→   859→│   │       └── Sticky save bar
+   860→   860→│   │
+   861→   861→│   ├── Catalog Health (3 tabs)
+   862→   862→│   │   ├── Review Queue (stats, 10 filter chips, product grid, bulk: Hide, Assign Dept/Cat)
+   863→   863→│   │   ├── Data Quality (4 stat cards, distribution buckets, worst products, top issues)
+   864→   864→│   │   └── SEO Health (4 stat cards, 6-field coverage bars, critical issues table)
+   865→   865→│   │
+   866→   866→│   ├── Inventory (3 tabs)
+   867→   867→│   │   ├── Stock (ledger table, 25/page, type+warehouse filters)
+   868→   868→│   │   ├── Adjustments (form: ProductSearchPopover, direction, type, qty, reason)
+   869→   869→│   │   └── Quick Stock Update
+   870→   870→│   │       ├── Search (debounced 300ms)
+   871→   871→│   │       ├── Sort dropdown (6 options)
+   872→   872→│   │       ├── Filter dropdown (6 options)
+   873→   873→│   │       ├── Table: Product, Current Stock, Stock Change (editable), Resulting Stock (auto)
+   874→   874→│   │       ├── Scrollable container (max-h-55vh, sticky header)
+   875→   875→│   │       └── Sticky save footer ("Save All Stock Changes")
+   876→   876→│   │
+   877→   877→│   ├── Ecommerce (3 tabs)
+   878→   878→│   │   ├── Orders
+   879→   879→│   │   │   ├── 7 stat cards (New, Processing, Shipped, Out For Delivery, Delivered, Cancelled, Revenue)
+   880→   880→│   │   │   ├── Filter chips (All, Today, This Week, Pending, Delivered, Cancelled)
+   881→   881→│   │   │   ├── Table: Order#, Customer, Date, Items, Total, Payment, Status
+   882→   882→│   │   │   ├── Per-row: View (detail dialog), inline status update
+   883→   883→│   │   │   └── Order Detail: customer info, line items, totals, risk warning banners
+   884→   884→│   │   ├── Customers
+   885→   885→│   │   │   ├── Search (debounced, phone-normalized)
+   886→   886→│   │   │   ├── Table: Name, Email, Phone, Orders, Spend, Last Order, Risk badge
+   887→   887→│   │   │   ├── Per-row: View Orders (dialog), Set Risk (dialog)
+   888→   888→│   │   │   └── Customer History: Total Orders, Spend, Cancelled, Refunded, Risk details
+   889→   889→│   │   └── Invoices
+   890→   890→│   │       ├── Table: Invoice#, Order#, Customer, Date, Amount, Status
+   891→   891→│   │       └── Per-row: View, Download, Print
+   892→   892→│   │
+   893→   893→│   ├── Import
+   894→   894→│   │   ├── Upload zone (drag-drop .xlsx)
+   895→   895→│   │   ├── Column mapping (auto-detected, editable)
+   896→   896→│   │   ├── Preview rows (25, with validation)
+   897→   897→│   │   ├── Skip-errors toggle
+   898→   898→│   │   ├── Import execution
+   899→   899→│   │   └── Export Center link
+   900→   900→│   │
+   901→   901→│   └── Settings (3 groups, 7 sections)
+   902→   902→│       ├── [Settings Home: User Info, System Status, Config Summary, Quick Links]
+   903→   903→│       ├── Catalog
+   904→   904→│       │   ├── Departments (CRUD, row list)
+   905→   905→│       │   └── Categories (CRUD, card grid)
+   906→   906→│       ├── Operations
+   907→   907→│       │   ├── Export Center (4 modes, filters, job history, progress)
+   908→   908→│       │   └── Recycle Bin (restore/delete archived products)
+   909→   909→│       └── Administration
+   910→   910→│           ├── Users & Roles (CRUD, 6 roles, RBAC)
+   911→   911→│           ├── Audit Log (paginated, 50/page, filterable)
+   912→   912→│           └── System Monitor
+   913→   913→│               ├── 4 stat cards (Status, DB Latency, Storage, Uptime)
+   914→   914→│               ├── Database card
+   915→   915→│               ├── Storage card
+   916→   916→│               ├── Services checklist
+   917→   917→│               ├── Catalog Overview (4 stat boxes)
+   918→   918→│               └── Inventory Value (Total Value + Total Units)
+   919→   919→│
+   920→   920→├── TOPBAR
+   921→   921→│   ├── Back/Home button (in-app history stack)
+   922→   922→│   ├── Title + subtitle
+   923→   923→│   ├── Search button (⌘K)
+   924→   924→│   └── Role badge
+   925→   925→│
+   926→   926→├── AUTH
+   927→   927→│   ├── Login page (re-auth enforcement, bfcache guard)
+   928→   928→│   ├── Session cookie (HMAC-signed, HttpOnly, 7-day TTL)
+   929→   929→│   ├── Rate limiting (10 login attempts / 15 min / IP)
+   930→   930→│   └── RBAC (6 roles, 32 permissions)
+   931→   931→│
+   932→   932→├── DATABASE (35 models)
+   933→   933→│   ├── Active in UI: Product + 7 child tables, Department, Category,
+   934→   934→│   │   Customer, Order, OrderItem, Invoice, User, ActivityLog,
+   935→   935→│   │   ImportLog, ExportJob
+   936→   936→│   └── Hidden (preserved): Brand, Supplier, PurchaseOrder, Warehouse,
+   937→   937→│       ProductVariant, InventoryTransaction, StockTransfer, etc.
+   938→   938→│
+   939→   939→└── API (60+ routes)
+   940→   940→    ├── Products (6 routes + bulk + bulk-stock)
+   941→   941→    ├── Inventory (5 routes)
+   942→   942→    ├── Ecommerce (7 routes)
+   943→   943→    ├── Settings (12 routes)
+   944→   944→    ├── Import/Export (12 routes)
+   945→   945→    ├── Auth (3 routes)
+   946→   946→    ├── Search (1 route)
+   947→   947→    ├── Public/Website (7 routes)
+   948→   948→    └── Hidden (8 routes: suppliers, POs, warehouses, brands)
