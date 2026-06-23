@@ -799,3 +799,43 @@ Stage Summary:
 - Before: html.scrollHeight=4153 on Product Editor → browser scrolled 3253px into white space after workspace content.
 - After: html.scrollHeight=900 (=viewport) on ALL 8 views → browser never scrolls. Only `<main>` scrolls internally. Sticky footer + sticky save bar both intact.
 - Lint: `bun run lint` exits 0, no errors/warnings.
+
+---
+Task ID: production-data-reset
+Agent: main
+Task: Production Data Reset & Realistic Demo Data Sprint (9 phases)
+
+Work Log:
+- Phase 1 (Backup): Created scripts/backup-pre-production.ts — exports Products (with all 8 child tables), Customers, Orders (+items), Invoices to backup-pre-production-seed.json. Backed up 12 products, 48 features, 42 specs, 4 images (0 customers/orders/invoices — clean slate for ecommerce).
+- Phase 2 (Wipe): Created scripts/wipe-ecommerce-data.ts — deletes ONLY Products, Customers, Orders, Invoices, InventoryTransactions, StockTransfers, PurchaseOrders, ExportJobs, ImportLogs, ActivityLogs, Notifications, MediaAssets. PRESERVES Departments (3), Categories (11), Users (1), Brands (3), Suppliers (3), Warehouses (3). Verified preserved counts before/after.
+- Phase 3 (Products): Created scripts/seed-production.ts with 40 realistic products across all 3 departments and all 11 categories:
+  - Houseware (14): Kitchenware 8, Cleaning Tools 3, Home & Outdoor 3
+  - Supermarket Equipment (14): Cooling 4, Trolleys & Baskets 3, Shelves & Stands 3, Checkout 2, Accessories 2
+  - Warehouse Equipment (12): Trolleys & Baskets 3, Forklifts & Pallets 4, Heavy Duty Racking 5
+  Each product has: unique ND number (ND-1001..ND-1040), 13-digit barcode (6291000010xxx), item code, KWD price (2.250 to 890.000), realistic stock (0 to 240), made-in country, overview, short description, 4 features, 4 specifications, SEO slug, meta title/description, department-level placeholder image.
+- Phase 3b (Variants + Inventory): Created 40 default ProductVariants + 80 VariantInventory rows (Showroom + Basement per product, including qty=0 for out-of-stock) + 76 opening stock-in InventoryTransaction ledger entries back-dated 30-90 days. Required because the Inventory dashboard reads from VariantInventory, not the legacy Product columns.
+- Phase 4 (Customers): 25 Kuwait-style customers — mix of Kuwaiti (Al-Sabah, Al-Kharafi, etc.), Egyptian (Hassan, Ibrahim), Indian (Kumar, Sharma, Patel), Filipino (Cruz, Santos, Reyes) names. Kuwait phone format (+965). Risk distribution: 18 green (normal), 5 yellow (warning — late payment, returns, bounced cheque, etc.), 2 red (high risk — undelivered orders, chargeback).
+- Phase 5 (Orders): 50 orders with deterministic seeded RNG. Status mix: pending 3, processing 3, packed 3, shipped 9, out-for-delivery 2, delivered 27, cancelled 3. Dates spread across last 60 days: 6 today, 14 this week, 30 earlier. Today's orders use past hours (fixed future-order bug). Realistic line items: 1-5 products per order, qty 1-10. Tax 0 (Kuwait no VAT), shipping free over KWD 100, 20% chance of 5% discount. Customer totals auto-incremented (ex cancelled).
+- Phase 6 (Invoices): 36 invoices generated ONLY for shipped (9) + delivered (27) orders. Invoice numbers INV-{date}-{seq}. Paid status for delivered, Issued for shipped. Amounts match order grand totals exactly. Due date +30 days from issue.
+- Phase 7 (KPI Accuracy): Validated via /api/products/stats and /api/ecommerce/stats. Dashboard: Total 40, Visible 36, Hidden 4, Low Stock 14 (≤10 units), With Images 40, Missing Content 0. Ecommerce: Orders Today 6, This Week 20, Revenue Today KWD 9,134.925, This Month KWD 46,966.699, Total Revenue KWD 69,178.574. Status breakdown matches. Risk breakdown matches.
+  - BONUS FIX: Found and fixed a pre-existing bug in ecommerce-view.tsx — loadStats() stored the raw API response (with statusBreakdown nested object) but stat cards expected flat fields (newOrders, processing, etc.). Added mapping in loadStats to flatten statusBreakdown → flat fields. Now all 7 ecommerce stat cards render correct counts.
+- Phase 8 (Completeness): All 40 products COMPLETE — every product has description, price, stock, category, image placeholder, slug, ND number, barcode, item code, made-in, meta title, meta description. Zero incomplete products.
+- Phase 9 (Final Audit): Browser-verified via Agent Browser on Dashboard, Products, Inventory, Ecommerce pages. Dashboard KPIs render correctly (40 products, 2039 stock, 14 low stock, 40 with images, 0 missing content). Inventory shows KWD 34,715.600 value, 2039 units, 12 low stock, 2 out of stock, Showroom 1055/Basement 984 split, top-5 stocked list. Ecommerce shows 3/6/9/2/27/3 status counts + KWD 69,178.574 revenue. Orders table 50 rows, Customers 25 rows (18/5/2 risk split confirmed in UI), Invoices 36 rows.
+
+Files created:
+- scripts/backup-pre-production.ts
+- scripts/wipe-ecommerce-data.ts
+- scripts/seed-production.ts (40 products + 40 variants + 80 inventory rows + 76 ledger entries + 25 customers + 50 orders + 36 invoices)
+- scripts/validate-production-seed.ts
+- backup-pre-production-seed.json (12 products + child tables archived)
+- public/uploads/products/placeholder-houseware.png (AI-generated)
+- public/uploads/products/placeholder-supermarket.png (AI-generated)
+- public/uploads/products/placeholder-warehouse.png (AI-generated)
+
+Files modified:
+- src/components/pim/ecommerce-view.tsx — fixed loadStats() to map API statusBreakdown → flat stat fields (pre-existing bug; all 7 ecommerce KPI cards now render correct counts instead of 0)
+
+Lint: `bun run lint` exits 0, no errors/warnings.
+
+Stage Summary:
+- Production data reset COMPLETE. 40 realistic products, 25 Kuwait-style customers, 50 orders, 36 invoices. All KPIs verified accurate via both DB queries and live API endpoints. Browser-confirmed on Dashboard, Products, Inventory, Ecommerce pages. All 40 products have complete data (no intentionally incomplete records). 3 department-level placeholder images generated. Pre-existing ecommerce stats mapping bug fixed as a bonus.

@@ -311,8 +311,21 @@ function OrdersTab() {
     try {
       const res = await fetch('/api/ecommerce/stats', { credentials: 'same-origin' })
       if (!res.ok) throw new Error(`Stats failed (${res.status})`)
-      const data = (await res.json()) as OrderStats
-      setStats(data)
+      const data = (await res.json()) as OrderStats & {
+        statusBreakdown?: Record<string, number>
+      }
+      // The API returns counts nested under statusBreakdown; map them to the
+      // flat shape the stat cards expect.  Falls back gracefully if absent.
+      const sb = data.statusBreakdown ?? {}
+      setStats({
+        newOrders: sb.pending ?? data.newOrders ?? 0,
+        processing: (sb.processing ?? 0) + (sb.packed ?? 0) + (data.processing ?? 0),
+        shipped: sb.shipped ?? data.shipped ?? 0,
+        outForDelivery: sb['out-for-delivery'] ?? sb.out_for_delivery ?? data.outForDelivery ?? data.out_for_delivery ?? 0,
+        delivered: sb.delivered ?? data.delivered ?? 0,
+        cancelled: sb.cancelled ?? data.cancelled ?? 0,
+        totalRevenue: data.totalRevenue ?? 0,
+      })
     } catch {
       // Stats endpoint may be absent; fall back to deriving from the orders list.
       setStats(null)
