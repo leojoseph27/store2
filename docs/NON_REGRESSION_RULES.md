@@ -1,0 +1,124 @@
+# PIM Studio — Non-Regression Rules
+
+These rules must NEVER be broken. Any change that violates a rule is a regression and must be reverted.
+
+## 1. Sidebar Structure
+
+The sidebar must have EXACTLY these 7 items, in this order:
+1. Dashboard
+2. Products
+3. Catalog Health
+4. Inventory
+5. Ecommerce
+6. Import
+7. Settings
+
+**Prohibited:**
+- No "Suppliers" tab
+- No "Purchase Orders" tab
+- No "Warehouses" tab
+- No "Brands" tab (managed via Settings)
+- No multi-warehouse management UI
+
+## 2. Ecommerce Structure
+
+The Ecommerce view must have EXACTLY 5 tabs:
+1. Orders
+2. Customers
+3. Invoices
+4. Returns
+5. Refunds
+
+Returns and Refunds tabs are REQUIRED. They must not be removed.
+
+## 3. Inventory Structure
+
+The Inventory view must have EXACTLY 3 tabs:
+1. Stock Ledger
+2. Stock Movements
+3. Quick Stock Update
+
+**Prohibited:**
+- No "Transfers" tab (dead code removed)
+- No "Warehouses" tab
+- No sticky inventory panels (all panels use normal document flow)
+
+## 4. Scroll Behavior
+
+- `html` and `body` must have `overflow: hidden` and `height: 100%`
+- `<main>` must have `position: relative` and `overflow-y: auto`
+- There must be ONLY ONE scroll container (the `<main>` element)
+- The browser itself must NEVER scroll
+- No second scroll container anywhere in the layout
+
+## 5. Stock Consistency
+
+For EVERY product:
+- `Product.totalWarehouses = Product.shuwaikhShowroom + Product.shuwaikhBasement`
+- `VariantInventory` (showroom + basement) must match `Product` columns
+- Stock locations are ONLY: Shuwaikh Showroom + Shuwaikh Basement
+- No third warehouse location
+
+## 6. Customer Risk System
+
+- Risk levels: Green (normal), Yellow (warning), Red (high risk)
+- Red customers CANNOT place orders without `riskOverrideReason`
+- Yellow customers CAN place orders, override is auto-logged
+- Override must log: `riskOverrideBy`, `riskOverrideReason`, `riskOverrideAt`
+- Customer risk filters (All/Green/Yellow/Red) must be available on the Customers tab
+
+## 7. Returns & Refunds
+
+- Returns workflow: `requested → approved → received → restocked` (or `rejected`)
+- Refunds workflow: `pending → approved → refunded` (or `rejected`)
+- Return receive must auto-restock items with condition `new` or `opened`
+- Return receive must NOT restock items with condition `damaged` or `defective`
+- Every return/refund action must create an ActivityLog entry
+- Stock changes from returns must create InventoryTransaction ledger entries
+
+## 8. Order Stock Operations
+
+- Order creation MUST decrement stock + create stock-out ledger entry
+- Order cancellation MUST restore stock + create stock-in ledger entry
+- Order cancellation MUST decrement customer totalOrders/totalSpend
+- Order cancellation MUST void related invoices
+
+## 9. Public API Filtering
+
+The public API (`/api/public/products`) must filter:
+- `isVisible = true`
+- `isDiscontinued = false`
+- `status IN ['approved', 'published']`
+- `completion score >= 80%`
+
+Hidden, discontinued, draft, or incomplete products must NEVER appear on the website.
+
+## 10. KPI Cards
+
+- All currency KPI values must use the `CurrencyValue` component
+- KPI cards must use `[container-type: inline-size]` for responsive font sizing
+- No raw `formatPrice()` in stat card values
+- No `truncate` class on currency values (causes clipping)
+- No `break-all` or `break-words` on currency values
+
+## 11. Color Palette
+
+- Allowed: slate, emerald, amber, rose, sky, violet, teal
+- **Prohibited:** indigo, blue (unless explicitly requested by the user)
+
+## 12. Dead ERP Code
+
+- No `warehouses-view.tsx` file
+- No `suppliers-view.tsx` file
+- No `purchase-orders-view.tsx` file
+- No `createWarehouse`/`updateWarehouse`/`deleteWarehouse` in api-client.ts
+- No `createSupplier`/`updateSupplier`/`deleteSupplier` in api-client.ts
+- No `createPurchaseOrder`/`updatePurchaseOrder`/`deletePurchaseOrder` in api-client.ts
+- No "Pending Transfers" or "Pending POs" stats in the Inventory dashboard
+
+## 13. Product Editor
+
+- Must have 2 tabs: Details + History
+- History tab must be disabled when creating a new product (no `editingId`)
+- History tab must lazy-load data only when clicked
+- Product Editor must include: Low Stock Warning Threshold field, Visible on storefront toggle, Discontinued toggle
