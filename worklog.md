@@ -767,3 +767,35 @@ Files verified (no changes needed):
 
 Stage Summary:
 - Searchable Selects sprint COMPLETE. All high-volume selectors are now searchable. "Type to find, not scroll to find" principle enforced. Zero console errors. Lint clean.
+
+---
+Task ID: double-scroll-fix
+Agent: main
+Task: Critical Layout Bug — Double Scroll Containers (browser scrolls into white space after workspace content ends)
+
+Work Log:
+- Phase 1 (Identify Scroll Hierarchy): Audited the layout chain: html → body → RootLayout (layout.tsx) → page.tsx root div (`flex h-screen flex-col bg-muted/30 overflow-hidden`) → middle (`flex flex-1 overflow-hidden`) → right column (`flex min-w-0 flex-1 flex-col overflow-hidden`) → Topbar + `<main className="flex-1 overflow-y-auto ...">`. Structure looked correct on paper.
+- Phase 2 (Find Double Scroll Source): Grepped all `min-h-screen|h-screen|100vh|overflow-*` usages. Only `page.tsx` (root + loading fallback) and `login/page.tsx` use `h-screen/min-h-screen`. No rogue containers. Used Agent Browser to measure `document.documentElement.scrollHeight` vs `window.innerHeight` on each page. Dashboard/Products/Inventory/Catalog-Health/Ecommerce/Import/Settings all reported `htmlGap: 0`. BUT the Product Editor reported `htmlScrollHeight: 4153` vs `innerHeight: 900` → `htmlGap: 3253px`. Body scrollHeight was 900 (correct), only html was overgrown.
+- Phase 3 (Root Cause): Ran a DOM audit scanning all elements with `getBoundingClientRect().bottom > viewport + 5`. Found 6 escaping elements: `<input type="checkbox" aria-hidden="true">` with inline `position: absolute; transform: translateX(-100%); opacity: 0; pointer-events: none; width: 32px; height: 18.39px`. These are Radix UI's hidden native inputs rendered inside every `<Checkbox>` (Homepage flags in Product Editor) and `<Switch>` (visibility toggle) for form integration. Their inline style sets `position: absolute` with NO `top/left`, so their static position falls back to where they'd be in normal flow (~2298px down the long editor form). Critically, `<main>` had `overflow-y-auto` but NOT `position: relative`, and no ancestor up to `<html>` was positioned — so the absolute inputs' containing block fell back to the INITIAL CONTAINING BLOCK (`<html>`). Absolutely-positioned descendants whose containing block is `<html>` directly extend `document.documentElement.scrollHeight`, BYPASSING the `overflow: hidden` on the root `h-screen` div (which only clips its own in-flow content, not abs descendants of an ancestor). Result: on long-form pages (editor), hidden inputs sit beyond viewport → html grows to 4153px → browser scrolls into blank white. On short pages, inputs stay within viewport → no escape → no double scroll. This perfectly matches the user's observation that only some pages exhibited the bug.
+- Phase 4 (Fix Root Layout):
+  1. `src/app/page.tsx`: Added `relative` to `<main>` → `className="relative flex-1 overflow-y-auto px-4 py-5 lg:px-6 lg:py-6"`. This makes `<main>` the containing block for all absolutely-positioned descendants (Radix Checkbox/Switch hidden inputs), so they are contained within main's own scroll area instead of extending `<html>`.
+  2. `src/app/globals.css`: Added `html, body { height: 100%; overflow: hidden; }` in the base layer as defense-in-depth, guaranteeing the browser window itself can NEVER scroll regardless of what escapes. (Safe for login page — its `min-h-screen` content is short and fits 100vh.)
+- Phase 5 (Product Editor Audit): Verified the editor's sticky save bar (`sticky bottom-0 ... bg-background/95`) still sticks correctly within main's scroll viewport. The save bar (781–843px), main padding (843–867px), and footer (867–900px) are the ONLY elements at the bottom — no artificial padding, no phantom height, no trailing empty area.
+- Phase 6 (Browser Validation): Agent Browser measurements at main's scroll-bottom on ALL pages:
+  - Dashboard: htmlGap=0, bodyGap=0, main scrolls (1205>803) ✓
+  - Products: htmlGap=0, bodyGap=0, main scrolls (996>803) ✓
+  - Catalog Health: htmlGap=0, bodyGap=0, main scrolls (1962>803) ✓
+  - Inventory: htmlGap=0, bodyGap=0, main scrolls (1279>803) ✓
+  - Ecommerce: htmlGap=0, bodyGap=0, main fits (803=803) ✓
+  - Import: htmlGap=0, bodyGap=0, main fits (803=803) ✓
+  - Settings: htmlGap=0, bodyGap=0, main scrolls (1043>803) ✓
+  - Product Editor (worst case): htmlGap=0 (was 3253), bodyGap=0, main scrolls (4433>803), sticky save bar intact ✓
+  - Mobile 390×844 (editor): htmlGap=0, bodyGap=0, main scrolls (6551>715) ✓
+
+Stage Summary:
+- Root cause: Radix UI hidden checkbox/switch inputs (`position: absolute`, no positioned ancestor) escaped to `<html>`'s containing block and extended `document.documentElement.scrollHeight` on long-form pages.
+- Fix: `relative` on `<main>` (primary — contains abs descendants) + `overflow:hidden; height:100%` on html/body (defense-in-depth — browser can never scroll).
+- Files modified: `src/app/page.tsx` (1 line — added `relative` to main), `src/app/globals.css` (added html/body overflow:hidden rule).
+- Before: html.scrollHeight=4153 on Product Editor → browser scrolled 3253px into white space after workspace content.
+- After: html.scrollHeight=900 (=viewport) on ALL 8 views → browser never scrolls. Only `<main>` scrolls internally. Sticky footer + sticky save bar both intact.
+- Lint: `bun run lint` exits 0, no errors/warnings.

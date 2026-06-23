@@ -72,7 +72,7 @@ export default function Home() {
         <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} user={user} />
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <Topbar onMenu={() => setMobileOpen(true)} user={user} />
-          <main className="flex-1 overflow-y-auto px-4 py-5 lg:px-6 lg:py-6">
+          <main className="relative flex-1 overflow-y-auto px-4 py-5 lg:px-6 lg:py-6">
             {view === 'dashboard' && <DashboardView />}
             {view === 'products' && <ProductsView />}
             {view === 'editor' && <ProductEditor />}
