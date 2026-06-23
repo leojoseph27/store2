@@ -118,6 +118,7 @@ model Product {
   relationshipsTo   ProductRelationship[] @relation("ToProduct")
   purchaseOrderItems PurchaseOrderItem[]
   orderItems OrderItem[]
+  returnItems ReturnItem[]
 
   @@index([productName])
   @@index([ndNumber])
@@ -656,7 +657,9 @@ model Customer {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  orders Order[]
+  orders  Order[]
+  returns Return[]
+  refunds Refund[]
 
   @@index([email])
   @@index([normalizedPhone])
@@ -676,6 +679,12 @@ model Order {
   discount        Float    @default(0)
   grandTotal      Float    @default(0)
   notes           String?
+  // Risk override: when a red/yellow-risk customer places an order, the staff
+  // member must provide a reason.  These fields log who approved the override
+  // and why, for audit compliance.
+  riskOverrideBy       String?
+  riskOverrideReason   String?
+  riskOverrideAt       DateTime?
   orderDate       DateTime @default(now())
   expectedDate    DateTime?
   shippedDate     DateTime?
@@ -686,6 +695,8 @@ model Order {
   customer   Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
   items      OrderItem[]
   invoices   Invoice[]
+  returns    Return[]
+  refunds    Refund[]
 
   @@index([customerId])
   @@index([status])
@@ -723,8 +734,111 @@ model Invoice {
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
+  refunds Refund[]
+
   @@index([orderId])
   @@index([invoiceNumber])
   @@index([status])
+}
+
+// ===========================================================================
+// Returns: customer return requests against delivered orders
+// ===========================================================================
+// Status flow: requested → approved → received → restocked
+//              (or rejected at any stage)
+// When a return is marked "received", the system auto-creates a 'return'
+// inventory transaction that restores stock to the warehouse.
+
+model Return {
+  id              String   @id @default(cuid())
+  returnNumber    String   @unique
+  orderId         String
+  customerId      String
+  status          String   @default("requested") // requested | approved | rejected | received | restocked
+  reason          String
+  notes           String?
+  // Audit trail — who handled each stage and when.
+  requestedBy     String   @default("customer")
+  requestedAt     DateTime @default(now())
+  approvedBy      String?
+  approvedAt      DateTime?
+  receivedBy      String?
+  receivedAt      DateTime?
+  restockedBy     String?
+  restockedAt     DateTime?
+  rejectedBy      String?
+  rejectedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  order    Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customer Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  items    ReturnItem[]
+
+  @@index([orderId])
+  @@index([customerId])
+  @@index([status])
+  @@index([returnNumber])
+}
+
+model ReturnItem {
+  id          String  @id @default(cuid())
+  returnId    String
+  orderItemId String?
+  productId   String?
+  productName String
+  quantity    Int
+  // The condition the item was returned in: new | opened | damaged | defective
+  condition   String  @default("new")
+  restocked   Boolean @default(false) // true once stock has been added back
+
+  return  Return  @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([returnId])
+  @@index([productId])
+}
+
+// ===========================================================================
+// Refunds: refund requests against orders/invoices
+// ===========================================================================
+// Status flow: pending → approved → refunded
+//                      └→ rejected
+// Each status transition is logged with who/when for audit compliance.
+
+model Refund {
+  id              String   @id @default(cuid())
+  refundNumber    String   @unique
+  orderId         String
+  invoiceId       String?
+  customerId      String
+  amount          Float
+  status          String   @default("pending") // pending | approved | rejected | refunded
+  reason          String
+  // Method: how the refund was issued — bank_transfer | cash | store_credit | knet_reversal
+  method          String?
+  notes           String?
+  // Audit trail
+  requestedBy     String   @default("system")
+  requestedAt     DateTime @default(now())
+  approvedBy      String?
+  approvedAt      DateTime?
+  rejectedBy      String?
+  rejectedAt      DateTime?
+  rejectionReason String?
+  refundedBy      String?
+  refundedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  invoice  Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([customerId])
+  @@index([status])
+  @@index([refundNumber])
 }
 

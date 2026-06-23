@@ -45,12 +45,17 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 // Body may contain any subset of: status, paymentStatus, paymentMethod,
 // expectedDate, notes, tax, shipping, discount.  When status transitions to
 // 'shipped' or 'delivered' we auto-stamp shippedDate / deliveredDate.
+// When status transitions to 'cancelled', we RESTOCK all line items
+// (reverse the stock-out ledger entries) and mark invoices as void.
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { id } = await ctx.params
-  const existing = await db.order.findUnique({ where: { id } })
+  const existing = await db.order.findUnique({
+    where: { id },
+    include: { items: true, customer: true },
+  })
   if (!existing) return NextResponse.json({ error: 'Order not found' }, { status: 404 })
 
   const input = (await req.json()) as {
@@ -92,6 +97,42 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     data.grandTotal = Number((existing.subtotal + tax + shipping - discount).toFixed(2))
   }
 
+  // --- Stock restoration on cancellation ---
+  // If the order is being cancelled AND it wasn't already cancelled, restock
+  // all line items (reverse the stock-out that happened on order creation).
+  if (input.status === 'cancelled' && existing.status !== 'cancelled') {
+    await restockForCancellation(existing.id, existing.items, user.email)
+
+    // Decrement customer aggregates (the order no longer counts).
+    if (existing.customer) {
+      await db.customer.update({
+        where: { id: existing.customerId },
+        data: {
+          totalOrders: { decrement: 1 },
+          totalSpend: { decrement: existing.grandTotal },
+        },
+      })
+    }
+
+    // Void any invoices for this order.
+    await db.invoice.updateMany({
+      where: { orderId: existing.id, status: { in: ['issued', 'paid'] } },
+      data: { status: 'void' },
+    })
+
+    // Log to activity trail.
+    await db.activityLog.create({
+      data: {
+        userId: user.id,
+        userEmail: user.email,
+        action: 'order.cancelled',
+        entity: 'Order',
+        entityId: existing.id,
+        newValue: JSON.stringify({ orderNumber: existing.orderNumber, restocked: true }),
+      },
+    })
+  }
+
   const updated = await db.order.update({
     where: { id },
     data,
@@ -99,6 +140,72 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
   })
 
   return NextResponse.json(serialize(updated))
+}
+
+// ---------------------------------------------------------------------------
+// Restock helper — called when an order is cancelled.
+// For each line item with a productId, create a 'stock-in' ledger entry that
+// restores the stock that was decremented when the order was created.
+// Stock is added back to the Showroom warehouse (the primary sales floor).
+// ---------------------------------------------------------------------------
+async function restockForCancellation(
+  orderId: string,
+  items: { id: string; productId: string | null; productName: string; quantity: number }[],
+  userEmail: string,
+) {
+  const showroomWh = await db.warehouse.findFirst({ where: { code: 'SHOWROOM' } })
+  if (!showroomWh) return
+
+  for (const item of items) {
+    if (!item.productId) continue
+    const product = await db.product.findUnique({
+      where: { id: item.productId },
+      include: { variants: { orderBy: { sortOrder: 'asc' }, take: 1 } },
+    })
+    if (!product) continue
+
+    const variant = product.variants[0]
+    if (!variant) continue
+
+    // Read current VariantInventory.
+    const inv = await db.variantInventory.findUnique({
+      where: { variantId_warehouseId: { variantId: variant.id, warehouseId: showroomWh.id } },
+    })
+    const before = inv?.quantity ?? 0
+    const after = before + item.quantity
+
+    // Write ledger row (stock-in = restock).
+    await db.inventoryTransaction.create({
+      data: {
+        productId: product.id,
+        variantId: variant.id,
+        warehouseId: showroomWh.id,
+        type: 'stock-in',
+        quantityBefore: before,
+        quantityChanged: item.quantity,
+        quantityAfter: after,
+        reason: `Order ${orderId.substring(0, 8)} cancelled — restock`,
+        referenceNumber: orderId,
+        user: userEmail,
+      },
+    })
+
+    // Update VariantInventory.
+    await db.variantInventory.upsert({
+      where: { variantId_warehouseId: { variantId: variant.id, warehouseId: showroomWh.id } },
+      create: { variantId: variant.id, warehouseId: showroomWh.id, quantity: after },
+      update: { quantity: after },
+    })
+
+    // Update Product columns.
+    await db.product.update({
+      where: { id: product.id },
+      data: {
+        shuwaikhShowroom: { increment: item.quantity },
+        totalWarehouses: { increment: item.quantity },
+      },
+    })
+  }
 }
 
 // DELETE /api/orders/[id]

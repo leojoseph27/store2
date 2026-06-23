@@ -18,6 +18,7 @@ function serialize(order: OrderWithRelations) {
     expectedDate: order.expectedDate?.toISOString() ?? null,
     shippedDate: order.shippedDate?.toISOString() ?? null,
     deliveredDate: order.deliveredDate?.toISOString() ?? null,
+    riskOverrideAt: order.riskOverrideAt?.toISOString() ?? null,
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
   }
@@ -62,10 +63,17 @@ export async function GET(req: NextRequest) {
 // Body: {
 //   customerId, items: [{ productId?, productName, quantity, unitPrice }],
 //   tax?, shipping?, discount?, notes?, status?, paymentStatus?, paymentMethod?,
-//   expectedDate?, orderDate?
+//   expectedDate?, orderDate?,
+//   riskOverrideReason?  — REQUIRED when customer riskLevel is 'red'
 // }
-// Auto-generates ORD-YYYYMMDD-XXXX order numbers, computes totals, and
-// increments the customer's totalOrders / totalSpend counters.
+//
+// This endpoint:
+//   1. Validates customer risk (red → requires riskOverrideReason).
+//   2. Validates sufficient stock for every line item with a productId.
+//   3. Creates the order + order items.
+//   4. Decrements product stock (both Product columns AND VariantInventory).
+//   5. Creates stock-out inventory ledger entries.
+//   6. Increments customer totalOrders / totalSpend.
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -82,6 +90,7 @@ export async function POST(req: NextRequest) {
     paymentMethod?: string | null
     expectedDate?: string | null
     orderDate?: string | null
+    riskOverrideReason?: string | null
   }
 
   if (!input?.customerId) {
@@ -94,6 +103,34 @@ export async function POST(req: NextRequest) {
   const customer = await db.customer.findUnique({ where: { id: input.customerId } })
   if (!customer) {
     return NextResponse.json({ error: 'Customer not found' }, { status: 404 })
+  }
+
+  // --- Risk enforcement ---
+  // Red-risk customers CANNOT place an order without an override reason.
+  // Yellow-risk customers get a warning logged but the order proceeds.
+  let riskOverrideBy: string | null = null
+  let riskOverrideReason: string | null = null
+  let riskOverrideAt: Date | null = null
+  if (customer.riskLevel === 'red') {
+    const reason = input.riskOverrideReason?.trim()
+    if (!reason) {
+      return NextResponse.json(
+        {
+          error: 'This customer is flagged HIGH RISK. A riskOverrideReason is required to proceed.',
+          riskLevel: customer.riskLevel,
+          riskReason: customer.riskReason,
+        },
+        { status: 422 },
+      )
+    }
+    riskOverrideBy = user.email
+    riskOverrideReason = reason
+    riskOverrideAt = new Date()
+  } else if (customer.riskLevel === 'yellow') {
+    // Yellow: log the override but don't block.
+    riskOverrideBy = user.email
+    riskOverrideReason = input.riskOverrideReason?.trim() || 'Yellow-risk order (auto-approved)'
+    riskOverrideAt = new Date()
   }
 
   // Normalize items + compute line totals.
@@ -115,9 +152,33 @@ export async function POST(req: NextRequest) {
   const discount = Math.max(0, Number(input.discount ?? 0))
   const grandTotal = Number((subtotal + tax + shipping - discount).toFixed(2))
 
-  // Generate ORD-YYYYMMDD-XXXX. XXXX is a per-day sequence derived from the
-  // count of orders created today — guarantees uniqueness within the day and
-  // is collision-safe because we retry on P2002 below if needed.
+  // --- Stock validation ---
+  // Check every line item with a productId has sufficient stock.
+  const productItems = items.filter((i) => i.productId)
+  if (productItems.length > 0) {
+    const products = await db.product.findMany({
+      where: { id: { in: productItems.map((i) => i.productId!) } },
+      select: { id: true, productName: true, totalWarehouses: true },
+    })
+    const productMap = new Map(products.map((p) => [p.id, p]))
+    for (const item of productItems) {
+      const p = productMap.get(item.productId!)
+      if (!p) continue
+      if (p.totalWarehouses < item.quantity) {
+        return NextResponse.json(
+          {
+            error: `Insufficient stock for "${p.productName}": requested ${item.quantity}, available ${p.totalWarehouses}`,
+            productId: p.id,
+            requested: item.quantity,
+            available: p.totalWarehouses,
+          },
+          { status: 409 },
+        )
+      }
+    }
+  }
+
+  // Generate ORD-YYYYMMDD-XXXX.
   const today = new Date()
   const yyyymmdd =
     `${today.getFullYear()}` +
@@ -149,6 +210,9 @@ export async function POST(req: NextRequest) {
           discount,
           grandTotal,
           notes: input.notes?.trim() || null,
+          riskOverrideBy,
+          riskOverrideReason,
+          riskOverrideAt,
           orderDate: input.orderDate ? new Date(input.orderDate) : new Date(),
           expectedDate: input.expectedDate ? new Date(input.expectedDate) : null,
           items: { create: items },
@@ -156,12 +220,29 @@ export async function POST(req: NextRequest) {
         include: orderInclude,
       })
 
+      // --- Decrement stock + create ledger entries ---
+      // For each line item with a productId, decrement Product columns AND
+      // VariantInventory, and write a stock-out ledger row.
+      await decrementStockForOrder(created.id, items, user.email)
+
       // Update customer aggregates.
       await db.customer.update({
         where: { id: input.customerId },
         data: {
           totalOrders: { increment: 1 },
           totalSpend: { increment: grandTotal },
+        },
+      })
+
+      // Log to activity trail.
+      await db.activityLog.create({
+        data: {
+          userId: user.id,
+          userEmail: user.email,
+          action: 'order.created',
+          entity: 'Order',
+          entityId: created.id,
+          newValue: JSON.stringify({ orderNumber: created.orderNumber, grandTotal, riskLevel: customer.riskLevel }),
         },
       })
 
@@ -177,4 +258,89 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({ error: 'Failed to generate a unique order number' }, { status: 500 })
+}
+
+// ---------------------------------------------------------------------------
+// Stock decrement helper — called after an order is created.
+// Decrements Product.shuwaikhShowroom first, then shuwaikhBasement if needed,
+// updates Product.totalWarehouses, and writes stock-out ledger rows +
+// updates VariantInventory for each warehouse touched.
+// ---------------------------------------------------------------------------
+async function decrementStockForOrder(
+  orderId: string,
+  items: { productId: string | null; productName: string; quantity: number; unitPrice: number; lineTotal: number }[],
+  userEmail: string,
+) {
+  const [showroomWh, basementWh] = await Promise.all([
+    db.warehouse.findFirst({ where: { code: 'SHOWROOM' } }),
+    db.warehouse.findFirst({ where: { code: 'BASEMENT' } }),
+  ])
+  if (!showroomWh || !basementWh) return
+
+  for (const item of items) {
+    if (!item.productId) continue
+    const product = await db.product.findUnique({
+      where: { id: item.productId },
+      include: { variants: { orderBy: { sortOrder: 'asc' }, take: 1 } },
+    })
+    if (!product) continue
+
+    let remaining = item.quantity
+    // Decrement from showroom first, then basement.
+    const allocations: { wh: typeof showroomWh; qty: number }[] = []
+    let showroomDelta = 0
+    let basementDelta = 0
+
+    if (remaining > 0 && product.shuwaikhShowroom > 0) {
+      const take = Math.min(remaining, product.shuwaikhShowroom)
+      showroomDelta = -take
+      allocations.push({ wh: showroomWh, qty: take })
+      remaining -= take
+    }
+    if (remaining > 0 && product.shuwaikhBasement > 0) {
+      const take = Math.min(remaining, product.shuwaikhBasement)
+      basementDelta = -take
+      allocations.push({ wh: basementWh, qty: take })
+      remaining -= take
+    }
+
+    // Update Product columns.
+    await db.product.update({
+      where: { id: product.id },
+      data: {
+        shuwaikhShowroom: Math.max(0, product.shuwaikhShowroom + showroomDelta),
+        shuwaikhBasement: Math.max(0, product.shuwaikhBasement + basementDelta),
+        totalWarehouses: Math.max(0, product.shuwaikhShowroom + product.shuwaikhBasement + showroomDelta + basementDelta),
+      },
+    })
+
+    // Write ledger + update VariantInventory per warehouse.
+    const variant = product.variants[0]
+    if (!variant) continue
+    for (const { wh, qty } of allocations) {
+      const inv = await db.variantInventory.findUnique({
+        where: { variantId_warehouseId: { variantId: variant.id, warehouseId: wh.id } },
+      })
+      const before = inv?.quantity ?? 0
+      await db.inventoryTransaction.create({
+        data: {
+          productId: product.id,
+          variantId: variant.id,
+          warehouseId: wh.id,
+          type: 'stock-out',
+          quantityBefore: before,
+          quantityChanged: -qty,
+          quantityAfter: Math.max(0, before - qty),
+          reason: `Order ${orderId.substring(0, 8)} — sale`,
+          referenceNumber: orderId,
+          user: userEmail,
+        },
+      })
+      await db.variantInventory.upsert({
+        where: { variantId_warehouseId: { variantId: variant.id, warehouseId: wh.id } },
+        create: { variantId: variant.id, warehouseId: wh.id, quantity: Math.max(0, before - qty) },
+        update: { quantity: Math.max(0, before - qty) },
+      })
+    }
+  }
 }

@@ -36,7 +36,13 @@ export async function GET(req: NextRequest) {
   const pageSize = Math.min(100, Math.max(1, Number(params.get('pageSize') ?? '24')))
 
   const where: Record<string, unknown> = {
-    AND: [{ status: { in: ['approved', 'published'] } }],
+    AND: [
+      { status: { in: ['approved', 'published'] } },
+      // CRITICAL: hidden products (isVisible=false) must NEVER appear on the
+      // public website.  This is the single source of truth for storefront
+      // visibility.
+      { isVisible: true },
+    ],
   }
   if (search) {
     ;(where.AND as unknown[]).push({
@@ -83,6 +89,14 @@ export async function GET(req: NextRequest) {
       price: p.price,
       currency: 'KWD',
       stock: p.totalWarehouses,
+      // Availability flags for the storefront:
+      //   inStock: true if any stock on hand
+      //   availability: "in-stock" | "low-stock" | "out-of-stock"
+      //   purchasable: false when out of stock (website should disable Add to Cart)
+      inStock: p.totalWarehouses > 0,
+      availability: p.totalWarehouses === 0 ? 'out-of-stock' : p.totalWarehouses <= p.lowStockThreshold ? 'low-stock' : 'in-stock',
+      purchasable: p.totalWarehouses > 0,
+      lowStockThreshold: p.lowStockThreshold,
       department: p.department ? { name: p.department.name, slug: p.department.slug } : null,
       category: p.category ? { name: p.category.name, slug: p.category.slug } : null,
       brand: p.brand ? { name: p.brand.name, slug: p.brand.slug, logoUrl: p.brand.logoUrl } : null,
