@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useForm, useFieldArray, Controller } from 'react-hook-form'
-import { Loader2, Save, Star, Package, AlertTriangle } from 'lucide-react'
+import { Loader2, Save, Star, Package, AlertTriangle, History } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/lib/api-client'
 import type { Product, ProductImage, ProductInput } from '@/lib/types'
@@ -19,6 +19,7 @@ import { Switch } from '@/components/ui/switch'
 import { Repeater, BulkTagEditor } from '@/components/pim/repeater'
 import { ComboboxMulti, ComboboxSingle } from '@/components/pim/combobox'
 import { ImageManager } from '@/components/pim/image-manager'
+import { ProductHistoryTable } from '@/components/pim/product-history-tab'
 import { COLORS, COUNTRIES, MATERIALS } from '@/lib/options'
 import { formatPrice } from '@/lib/format'
 import type { Department, Category } from '@/lib/types'
@@ -30,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 interface FormValues {
   sr: string
@@ -54,6 +56,7 @@ interface FormValues {
   totalWarehouses: string
   lowStockThreshold: string
   isVisible: boolean
+  isDiscontinued: boolean
   departmentId: string
   categoryId: string
   brandId: string
@@ -106,6 +109,7 @@ const EMPTY: FormValues = {
   totalWarehouses: '0',
   lowStockThreshold: '10',
   isVisible: true,
+  isDiscontinued: false,
   departmentId: '',
   categoryId: '',
   brandId: '',
@@ -159,6 +163,7 @@ function toFormValues(p: Product): FormValues {
     totalWarehouses: (p.shuwaikhShowroom + p.shuwaikhBasement).toString(),
     lowStockThreshold: (p.lowStockThreshold ?? 10).toString(),
     isVisible: p.isVisible ?? true,
+    isDiscontinued: p.isDiscontinued ?? false,
     departmentId: p.departmentId ?? '',
     categoryId: p.categoryId ?? '',
     brandId: p.brandId ?? '',
@@ -213,6 +218,7 @@ function toInput(v: FormValues): ProductInput {
     totalWarehouses: Number(v.totalWarehouses) || 0,
     lowStockThreshold: Number(v.lowStockThreshold) || 0,
     isVisible: v.isVisible,
+    isDiscontinued: v.isDiscontinued,
     departmentId: v.departmentId || null,
     categoryId: v.categoryId || null,
     brandId: v.brandId || null,
@@ -259,6 +265,9 @@ export function ProductEditor() {
   const [departments, setDepartments] = useState<Department[]>([])
   const [allCategories, setAllCategories] = useState<Category[]>([])
   const [brands, setBrands] = useState<{ id: string; name: string }[]>([])
+  // Active editor tab.  "details" holds the existing form; "history" lazily
+  // loads the stock-movement ledger for the product being edited.
+  const [tab, setTab] = useState<'details' | 'history'>('details')
 
   const { register, handleSubmit, control, reset, watch, setValue, formState: { errors } } = useForm<FormValues>({
     defaultValues: EMPTY,
@@ -300,6 +309,13 @@ export function ProductEditor() {
       .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Failed to load product'))
       .finally(() => setLoading(false))
   }, [editingId, reset])
+
+  // Whenever the user opens a different product (or starts a new one), drop
+  // them back on the Details tab.  The History tab is also disabled when
+  // editingId is null (new products have no ledger yet).
+  useEffect(() => {
+    setTab('details')
+  }, [editingId])
 
   const onSubmit = async (v: FormValues) => {
     if (!v.productName.trim()) {
@@ -368,7 +384,16 @@ export function ProductEditor() {
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="mx-auto w-full max-w-5xl space-y-4">
+    <form onSubmit={handleSubmit(onSubmit)} className="mx-auto w-full max-w-5xl">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as 'details' | 'history')}>
+        <TabsList>
+          <TabsTrigger value="details">Details</TabsTrigger>
+          <TabsTrigger value="history" disabled={!editingId} className="gap-1.5">
+            <History className="h-3.5 w-3.5" />
+            History
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="details" className="mt-4 space-y-4">
       {/* Header summary */}
       <Card>
         <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
@@ -883,6 +908,30 @@ export function ProductEditor() {
                   </label>
                 )}
               />
+
+              {/* Discontinued toggle — removes the product from the website
+                  AND marks it as discontinued internally.  Staff can still
+                  find it via the Products list for reference. */}
+              <Controller
+                control={control}
+                name="isDiscontinued"
+                render={({ field }) => (
+                  <label className={cn(
+                    'flex cursor-pointer items-center justify-between rounded-md border p-3 text-sm',
+                    field.value && 'border-rose-200 bg-rose-50/50 dark:border-rose-900/50 dark:bg-rose-950/20',
+                  )}>
+                    <div>
+                      <span className="font-medium">Discontinued</span>
+                      <p className="text-xs text-muted-foreground">
+                        {field.value
+                          ? 'Product is discontinued — invisible on website, kept for reference.'
+                          : 'Product is active in the catalogue.'}
+                      </p>
+                    </div>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  </label>
+                )}
+              />
             </CardContent>
           </Card>
 
@@ -927,6 +976,13 @@ export function ProductEditor() {
           </Button>
         </div>
       </div>
+        </TabsContent>
+        <TabsContent value="history" className="mt-4">
+          {tab === 'history' && editingId ? (
+            <ProductHistoryTable productId={editingId} />
+          ) : null}
+        </TabsContent>
+      </Tabs>
     </form>
   )
 }

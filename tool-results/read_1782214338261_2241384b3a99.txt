@@ -1,0 +1,1027 @@
+     1→     1→'use client'
+     2→     2→
+     3→     3→import { useEffect, useState } from 'react'
+     4→     4→import { useForm, useFieldArray, Controller } from 'react-hook-form'
+     5→     5→import { Loader2, Save, Star, Package, AlertTriangle } from 'lucide-react'
+     6→     6→import { toast } from 'sonner'
+     7→     7→import { api, ApiError } from '@/lib/api-client'
+     8→     8→import type { Product, ProductImage, ProductInput } from '@/lib/types'
+     9→     9→import { useApp } from '@/lib/store'
+    10→    10→import { cn } from '@/lib/utils'
+    11→    11→import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+    12→    12→import { Button } from '@/components/ui/button'
+    13→    13→import { Input } from '@/components/ui/input'
+    14→    14→import { Textarea } from '@/components/ui/textarea'
+    15→    15→import { Label } from '@/components/ui/label'
+    16→    16→import { Skeleton } from '@/components/ui/skeleton'
+    17→    17→import { Separator } from '@/components/ui/separator'
+    18→    18→import { Switch } from '@/components/ui/switch'
+    19→    19→import { Repeater, BulkTagEditor } from '@/components/pim/repeater'
+    20→    20→import { ComboboxMulti, ComboboxSingle } from '@/components/pim/combobox'
+    21→    21→import { ImageManager } from '@/components/pim/image-manager'
+    22→    22→import { COLORS, COUNTRIES, MATERIALS } from '@/lib/options'
+    23→    23→import { formatPrice } from '@/lib/format'
+    24→    24→import type { Department, Category } from '@/lib/types'
+    25→    25→import { computeCompletion, STATUS_LABELS, STATUS_COLORS, type ProductStatus } from '@/lib/completion'
+    26→    26→import {
+    27→    27→  Select,
+    28→    28→  SelectContent,
+    29→    29→  SelectItem,
+    30→    30→  SelectTrigger,
+    31→    31→  SelectValue,
+    32→    32→} from '@/components/ui/select'
+    33→    33→
+    34→    34→interface FormValues {
+    35→    35→  sr: string
+    36→    36→  productName: string
+    37→    37→  productOverview: string
+    38→    38→  shortDescription: string
+    39→    39→  exceedEnglishDescription: string
+    40→    40→  exceedArabicDescription: string
+    41→    41→  ndNumber: string
+    42→    42→  barcode: string
+    43→    43→  length: string
+    44→    44→  width: string
+    45→    45→  height: string
+    46→    46→  diameter: string
+    47→    47→  volume: string
+    48→    48→  madeIn: string
+    49→    49→  pcs: string
+    50→    50→  price: string
+    51→    51→  itemCode: string
+    52→    52→  shuwaikhShowroom: string
+    53→    53→  shuwaikhBasement: string
+    54→    54→  totalWarehouses: string
+    55→    55→  lowStockThreshold: string
+    56→    56→  isVisible: boolean
+    57→    57→  departmentId: string
+    58→    58→  categoryId: string
+    59→    59→  brandId: string
+    60→    60→  status: 'draft' | 'review' | 'enriched' | 'approved' | 'published' | 'archived'
+    61→    61→  // SEO
+    62→    62→  slug: string
+    63→    63→  metaTitle: string
+    64→    64→  metaDescription: string
+    65→    65→  keywords: string
+    66→    66→  canonicalUrl: string
+    67→    67→  ogTitle: string
+    68→    68→  ogDescription: string
+    69→    69→  ogImage: string
+    70→    70→  // Homepage flags
+    71→    71→  isFeatured: boolean
+    72→    72→  isBestSeller: boolean
+    73→    73→  isNewArrival: boolean
+    74→    74→  isPromotional: boolean
+    75→    75→  isClearance: boolean
+    76→    76→  isRecommended: boolean
+    77→    77→  features: { feature: string; sortOrder: number }[]
+    78→    78→  specifications: { specification: string; sortOrder: number }[]
+    79→    79→  applications: { application: string; sortOrder: number }[]
+    80→    80→  colors: string[]
+    81→    81→  materials: string[]
+    82→    82→  additionalInfos: string[]
+    83→    83→  images: ProductImage[]
+    84→    84→}
+    85→    85→
+    86→    86→const EMPTY: FormValues = {
+    87→    87→  sr: '',
+    88→    88→  productName: '',
+    89→    89→  productOverview: '',
+    90→    90→  shortDescription: '',
+    91→    91→  exceedEnglishDescription: '',
+    92→    92→  exceedArabicDescription: '',
+    93→    93→  ndNumber: '',
+    94→    94→  barcode: '',
+    95→    95→  length: '',
+    96→    96→  width: '',
+    97→    97→  height: '',
+    98→    98→  diameter: '',
+    99→    99→  volume: '',
+   100→   100→  madeIn: '',
+   101→   101→  pcs: '',
+   102→   102→  price: '',
+   103→   103→  itemCode: '',
+   104→   104→  shuwaikhShowroom: '0',
+   105→   105→  shuwaikhBasement: '0',
+   106→   106→  totalWarehouses: '0',
+   107→   107→  lowStockThreshold: '10',
+   108→   108→  isVisible: true,
+   109→   109→  departmentId: '',
+   110→   110→  categoryId: '',
+   111→   111→  brandId: '',
+   112→   112→  status: 'draft',
+   113→   113→  // SEO
+   114→   114→  slug: '',
+   115→   115→  metaTitle: '',
+   116→   116→  metaDescription: '',
+   117→   117→  keywords: '',
+   118→   118→  canonicalUrl: '',
+   119→   119→  ogTitle: '',
+   120→   120→  ogDescription: '',
+   121→   121→  ogImage: '',
+   122→   122→  // Homepage flags
+   123→   123→  isFeatured: false,
+   124→   124→  isBestSeller: false,
+   125→   125→  isNewArrival: false,
+   126→   126→  isPromotional: false,
+   127→   127→  isClearance: false,
+   128→   128→  isRecommended: false,
+   129→   129→  features: [],
+   130→   130→  specifications: [],
+   131→   131→  applications: [],
+   132→   132→  colors: [],
+   133→   133→  materials: [],
+   134→   134→  additionalInfos: [],
+   135→   135→  images: [],
+   136→   136→}
+   137→   137→
+   138→   138→function toFormValues(p: Product): FormValues {
+   139→   139→  return {
+   140→   140→    sr: p.sr?.toString() ?? '',
+   141→   141→    productName: p.productName,
+   142→   142→    productOverview: p.productOverview ?? '',
+   143→   143→    shortDescription: p.shortDescription ?? '',
+   144→   144→    exceedEnglishDescription: p.exceedEnglishDescription ?? '',
+   145→   145→    exceedArabicDescription: p.exceedArabicDescription ?? '',
+   146→   146→    ndNumber: p.ndNumber ?? '',
+   147→   147→    barcode: p.barcode ?? '',
+   148→   148→    length: p.length?.toString() ?? '',
+   149→   149→    width: p.width?.toString() ?? '',
+   150→   150→    height: p.height?.toString() ?? '',
+   151→   151→    diameter: p.diameter?.toString() ?? '',
+   152→   152→    volume: p.volume?.toString() ?? '',
+   153→   153→    madeIn: p.madeIn ?? '',
+   154→   154→    pcs: p.pcs?.toString() ?? '',
+   155→   155→    price: p.price?.toString() ?? '',
+   156→   156→    itemCode: p.itemCode ?? '',
+   157→   157→    shuwaikhShowroom: p.shuwaikhShowroom.toString(),
+   158→   158→    shuwaikhBasement: p.shuwaikhBasement.toString(),
+   159→   159→    totalWarehouses: (p.shuwaikhShowroom + p.shuwaikhBasement).toString(),
+   160→   160→    lowStockThreshold: (p.lowStockThreshold ?? 10).toString(),
+   161→   161→    isVisible: p.isVisible ?? true,
+   162→   162→    departmentId: p.departmentId ?? '',
+   163→   163→    categoryId: p.categoryId ?? '',
+   164→   164→    brandId: p.brandId ?? '',
+   165→   165→    status: (p.status as FormValues['status']) ?? 'draft',
+   166→   166→    // SEO
+   167→   167→    slug: p.slug ?? '',
+   168→   168→    metaTitle: p.metaTitle ?? '',
+   169→   169→    metaDescription: p.metaDescription ?? '',
+   170→   170→    keywords: p.keywords ?? '',
+   171→   171→    canonicalUrl: p.canonicalUrl ?? '',
+   172→   172→    ogTitle: p.ogTitle ?? '',
+   173→   173→    ogDescription: p.ogDescription ?? '',
+   174→   174→    ogImage: p.ogImage ?? '',
+   175→   175→    // Homepage flags
+   176→   176→    isFeatured: p.isFeatured ?? false,
+   177→   177→    isBestSeller: p.isBestSeller ?? false,
+   178→   178→    isNewArrival: p.isNewArrival ?? false,
+   179→   179→    isPromotional: p.isPromotional ?? false,
+   180→   180→    isClearance: p.isClearance ?? false,
+   181→   181→    isRecommended: p.isRecommended ?? false,
+   182→   182→    features: p.features.map((f) => ({ feature: f.feature, sortOrder: f.sortOrder ?? 0 })),
+   183→   183→    specifications: p.specifications.map((s) => ({ specification: s.specification, sortOrder: s.sortOrder ?? 0 })),
+   184→   184→    applications: p.applications.map((a) => ({ application: a.application, sortOrder: a.sortOrder ?? 0 })),
+   185→   185→    colors: p.colors.map((c) => c.color),
+   186→   186→    materials: p.materials.map((m) => m.material),
+   187→   187→    additionalInfos: p.additionalInfos.map((a) => a.info),
+   188→   188→    images: p.images.map((i) => ({ ...i, isPrimary: i.isPrimary })),
+   189→   189→  }
+   190→   190→}
+   191→   191→
+   192→   192→function toInput(v: FormValues): ProductInput {
+   193→   193→  return {
+   194→   194→    sr: v.sr ? Number(v.sr) : null,
+   195→   195→    productName: v.productName.trim(),
+   196→   196→    productOverview: v.productOverview.trim() || null,
+   197→   197→    shortDescription: v.shortDescription.trim() || null,
+   198→   198→    exceedEnglishDescription: v.exceedEnglishDescription.trim() || null,
+   199→   199→    exceedArabicDescription: v.exceedArabicDescription.trim() || null,
+   200→   200→    ndNumber: v.ndNumber.trim() || null,
+   201→   201→    barcode: v.barcode.trim() || null,
+   202→   202→    length: v.length ? Number(v.length) : null,
+   203→   203→    width: v.width ? Number(v.width) : null,
+   204→   204→    height: v.height ? Number(v.height) : null,
+   205→   205→    diameter: v.diameter ? Number(v.diameter) : null,
+   206→   206→    volume: v.volume ? Number(v.volume) : null,
+   207→   207→    madeIn: v.madeIn.trim() || null,
+   208→   208→    pcs: v.pcs ? Number(v.pcs) : null,
+   209→   209→    price: v.price ? Number(v.price) : null,
+   210→   210→    itemCode: v.itemCode.trim() || null,
+   211→   211→    shuwaikhShowroom: Number(v.shuwaikhShowroom) || 0,
+   212→   212→    shuwaikhBasement: Number(v.shuwaikhBasement) || 0,
+   213→   213→    totalWarehouses: Number(v.totalWarehouses) || 0,
+   214→   214→    lowStockThreshold: Number(v.lowStockThreshold) || 0,
+   215→   215→    isVisible: v.isVisible,
+   216→   216→    departmentId: v.departmentId || null,
+   217→   217→    categoryId: v.categoryId || null,
+   218→   218→    brandId: v.brandId || null,
+   219→   219→    status: v.status,
+   220→   220→    // SEO
+   221→   221→    slug: v.slug.trim() || null,
+   222→   222→    metaTitle: v.metaTitle.trim() || null,
+   223→   223→    metaDescription: v.metaDescription.trim() || null,
+   224→   224→    keywords: v.keywords.trim() || null,
+   225→   225→    canonicalUrl: v.canonicalUrl.trim() || null,
+   226→   226→    ogTitle: v.ogTitle.trim() || null,
+   227→   227→    ogDescription: v.ogDescription.trim() || null,
+   228→   228→    ogImage: v.ogImage.trim() || null,
+   229→   229→    // Homepage flags
+   230→   230→    isFeatured: v.isFeatured,
+   231→   231→    isBestSeller: v.isBestSeller,
+   232→   232→    isNewArrival: v.isNewArrival,
+   233→   233→    isPromotional: v.isPromotional,
+   234→   234→    isClearance: v.isClearance,
+   235→   235→    isRecommended: v.isRecommended,
+   236→   236→    features: v.features
+   237→   237→      .filter((f) => f.feature.trim())
+   238→   238→      .map((f, i) => ({ feature: f.feature.trim(), sortOrder: i })),
+   239→   239→    specifications: v.specifications
+   240→   240→      .filter((s) => s.specification.trim())
+   241→   241→      .map((s, i) => ({ specification: s.specification.trim(), sortOrder: i })),
+   242→   242→    applications: v.applications
+   243→   243→      .filter((a) => a.application.trim())
+   244→   244→      .map((a, i) => ({ application: a.application.trim(), sortOrder: i })),
+   245→   245→    colors: v.colors.filter(Boolean).map((color) => ({ color })),
+   246→   246→    materials: v.materials.filter(Boolean).map((material) => ({ material })),
+   247→   247→    additionalInfos: v.additionalInfos.filter(Boolean).map((info) => ({ info })),
+   248→   248→    images: v.images.map((img, i) => ({ ...img, sortOrder: i })),
+   249→   249→  }
+   250→   250→}
+   251→   251→
+   252→   252→export function ProductEditor() {
+   253→   253→  const editingId = useApp((s) => s.editingId)
+   254→   254→  const setView = useApp((s) => s.setView)
+   255→   255→  const bumpList = useApp((s) => s.bumpList)
+   256→   256→
+   257→   257→  const [loading, setLoading] = useState(!!editingId)
+   258→   258→  const [saving, setSaving] = useState(false)
+   259→   259→  const [departments, setDepartments] = useState<Department[]>([])
+   260→   260→  const [allCategories, setAllCategories] = useState<Category[]>([])
+   261→   261→  const [brands, setBrands] = useState<{ id: string; name: string }[]>([])
+   262→   262→
+   263→   263→  const { register, handleSubmit, control, reset, watch, setValue, formState: { errors } } = useForm<FormValues>({
+   264→   264→    defaultValues: EMPTY,
+   265→   265→  })
+   266→   266→
+   267→   267→  const featuresArray = useFieldArray({ control, name: 'features' })
+   268→   268→  const specsArray = useFieldArray({ control, name: 'specifications' })
+   269→   269→  const appsArray = useFieldArray({ control, name: 'applications' })
+   270→   270→
+   271→   271→  // Load departments + categories + brands once for the pickers.
+   272→   272→  useEffect(() => {
+   273→   273→    Promise.all([api.listDepartments(), api.listCategories(undefined, true), api.listBrands(true)])
+   274→   274→      .then(([d, c, b]) => {
+   275→   275→        setDepartments(d.data)
+   276→   276→        setAllCategories(c.data)
+   277→   277→        setBrands(b.data.map((x) => ({ id: x.id, name: x.name })))
+   278→   278→      })
+   279→   279→      .catch(() => {
+   280→   280→        /* non-fatal */
+   281→   281→      })
+   282→   282→  }, [])
+   283→   283→
+   284→   284→  const watchedDept = watch('departmentId')
+   285→   285→  // Categories available for the selected department (dynamic filtering).
+   286→   286→  const availableCategories = watchedDept
+   287→   287→    ? allCategories.filter((c) => c.departmentId === watchedDept && c.isActive)
+   288→   288→    : []
+   289→   289→
+   290→   290→  useEffect(() => {
+   291→   291→    if (!editingId) {
+   292→   292→      reset(EMPTY)
+   293→   293→      setLoading(false)
+   294→   294→      return
+   295→   295→    }
+   296→   296→    setLoading(true)
+   297→   297→    api
+   298→   298→      .getProduct(editingId)
+   299→   299→      .then((p) => reset(toFormValues(p)))
+   300→   300→      .catch((e) => toast.error(e instanceof ApiError ? e.message : 'Failed to load product'))
+   301→   301→      .finally(() => setLoading(false))
+   302→   302→  }, [editingId, reset])
+   303→   303→
+   304→   304→  const onSubmit = async (v: FormValues) => {
+   305→   305→    if (!v.productName.trim()) {
+   306→   306→      toast.error('Product Name is required')
+   307→   307→      return
+   308→   308→    }
+   309→   309→    if (!v.departmentId) {
+   310→   310→      toast.error('Department is required')
+   311→   311→      return
+   312→   312→    }
+   313→   313→    if (!v.categoryId) {
+   314→   314→      toast.error('Category is required')
+   315→   315→      return
+   316→   316→    }
+   317→   317→    setSaving(true)
+   318→   318→    try {
+   319→   319→      const input = toInput(v)
+   320→   320→      if (editingId) {
+   321→   321→        await api.updateProduct(editingId, input)
+   322→   322→        toast.success('Product updated')
+   323→   323→      } else {
+   324→   324→        await api.createProduct(input)
+   325→   325→        toast.success('Product created')
+   326→   326→      }
+   327→   327→      bumpList()
+   328→   328→      setView('products')
+   329→   329→    } catch (e) {
+   330→   330→      toast.error(e instanceof ApiError ? e.message : 'Save failed')
+   331→   331→    } finally {
+   332→   332→      setSaving(false)
+   333→   333→    }
+   334→   334→  }
+   335→   335→
+   336→   336→  const primaryImage = watch('images').find((i) => i.isPrimary) ?? watch('images')[0]
+   337→   337→  const price = watch('price')
+   338→   338→  const stock = watch('totalWarehouses')
+   339→   339→  const threshold = watch('lowStockThreshold')
+   340→   340→  const isVisible = watch('isVisible')
+   341→   341→
+   342→   342→  // Per-product stock status: uses THIS product's lowStockThreshold, never a
+   343→   343→  // global hardcoded value.
+   344→   344→  //   stock = 0           → Out of Stock
+   345→   345→  //   stock <= threshold  → Low Stock
+   346→   346→  //   stock > threshold   → In Stock
+   347→   347→  const stockNum = Number(stock) || 0
+   348→   348→  const thresholdNum = Number(threshold) || 0
+   349→   349→  const stockStatus: 'out' | 'low' | 'in' =
+   350→   350→    stockNum === 0 ? 'out' : stockNum <= thresholdNum ? 'low' : 'in'
+   351→   351→  const stockStatusLabel =
+   352→   352→    stockStatus === 'out' ? 'Out of Stock' : stockStatus === 'low' ? 'Low Stock' : 'In Stock'
+   353→   353→  const stockStatusTone =
+   354→   354→    stockStatus === 'out'
+   355→   355→      ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900/50'
+   356→   356→      : stockStatus === 'low'
+   357→   357→        ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/50'
+   358→   358→        : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/50'
+   359→   359→
+   360→   360→  if (loading) {
+   361→   361→    return (
+   362→   362→      <div className="mx-auto w-full max-w-5xl space-y-4">
+   363→   363→        <Skeleton className="h-10 w-full" />
+   364→   364→        <Skeleton className="h-64 w-full" />
+   365→   365→        <Skeleton className="h-64 w-full" />
+   366→   366→      </div>
+   367→   367→    )
+   368→   368→  }
+   369→   369→
+   370→   370→  return (
+   371→   371→    <form onSubmit={handleSubmit(onSubmit)} className="mx-auto w-full max-w-5xl space-y-4">
+   372→   372→      {/* Header summary */}
+   373→   373→      <Card>
+   374→   374→        <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
+   375→   375→          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted">
+   376→   376→            {primaryImage ? (
+   377→   377→               
+   378→   378→              <img src={primaryImage.thumbUrl ?? primaryImage.imageUrl} alt="" className="h-full w-full object-cover" />
+   379→   379→            ) : (
+   380→   380→              <Package className="h-7 w-7 text-muted-foreground" />
+   381→   381→            )}
+   382→   382→          </div>
+   383→   383→          <div className="flex-1">
+   384→   384→            <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+   385→   385→              {editingId ? 'Editing product' : 'New product'}
+   386→   386→            </p>
+   387→   387→            <Input
+   388→   388→              {...register('productName', { required: true })}
+   389→   389→              placeholder="Type product name…"
+   390→   390→              className="h-10 border-b border-transparent px-0 text-lg font-semibold shadow-none transition-colors focus-visible:border-primary focus-visible:ring-0 hover:border-muted-foreground/30 rounded-none"
+   391→   391→              aria-label="Product Name"
+   392→   392→              autoComplete="off"
+   393→   393→            />
+   394→   394→            {errors.productName && <p className="text-xs text-destructive">Product name is required</p>}
+   395→   395→            <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+   396→   396→              <span>Price: <span className="font-medium text-foreground">{formatPrice(price ? Number(price) : null)}</span></span>
+   397→   397→              <span>·</span>
+   398→   398→              <span>Stock: <span className="font-medium text-foreground">{stock || 0}</span></span>
+   399→   399→            </div>
+   400→   400→          </div>
+   401→   401→          <div className="flex gap-2">
+   402→   402→            <Button type="button" variant="outline" onClick={() => setView('products')} disabled={saving}>
+   403→   403→              Cancel
+   404→   404→            </Button>
+   405→   405→            <Button type="submit" disabled={saving} className="gap-1.5">
+   406→   406→              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+   407→   407→              {saving ? 'Saving…' : 'Save product'}
+   408→   408→            </Button>
+   409→   409→          </div>
+   410→   410→        </CardContent>
+   411→   411→      </Card>
+   412→   412→
+   413→   413→      <div className="grid gap-4 lg:grid-cols-3">
+   414→   414→        <div className="space-y-4 lg:col-span-2">
+   415→   415→          {/* General information */}
+   416→   416→          <Card>
+   417→   417→            <CardHeader>
+   418→   418→              <CardTitle className="text-base">General Information</CardTitle>
+   419→   419→            </CardHeader>
+   420→   420→            <CardContent className="space-y-4">
+   421→   421→              <div className="grid gap-4 sm:grid-cols-2">
+   422→   422→                <Field label="Department" hint="Mandatory" required>
+   423→   423→                  <Controller
+   424→   424→                    control={control}
+   425→   425→                    name="departmentId"
+   426→   426→                    render={({ field }) => (
+   427→   427→                      <Select
+   428→   428→                        value={field.value || ''}
+   429→   429→                        onValueChange={(v) => {
+   430→   430→                          field.onChange(v)
+   431→   431→                          // Reset category when department changes so we never
+   432→   432→                          // keep a category from a different department.
+   433→   433→                          setValue('categoryId', '')
+   434→   434→                        }}
+   435→   435→                      >
+   436→   436→                        <SelectTrigger>
+   437→   437→                          <SelectValue placeholder="Select department…" />
+   438→   438→                        </SelectTrigger>
+   439→   439→                        <SelectContent>
+   440→   440→                          {departments.map((d) => (
+   441→   441→                            <SelectItem key={d.id} value={d.id}>
+   442→   442→                              {d.name}
+   443→   443→                            </SelectItem>
+   444→   444→                          ))}
+   445→   445→                        </SelectContent>
+   446→   446→                      </Select>
+   447→   447→                    )}
+   448→   448→                  />
+   449→   449→                </Field>
+   450→   450→                <Field
+   451→   451→                  label="Category"
+   452→   452→                  hint={watchedDept ? 'Filtered by department' : 'Select department first'}
+   453→   453→                  required
+   454→   454→                >
+   455→   455→                  <Controller
+   456→   456→                    control={control}
+   457→   457→                    name="categoryId"
+   458→   458→                    render={({ field }) => (
+   459→   459→                      <Select
+   460→   460→                        value={field.value || ''}
+   461→   461→                        onValueChange={field.onChange}
+   462→   462→                        disabled={!watchedDept}
+   463→   463→                      >
+   464→   464→                        <SelectTrigger>
+   465→   465→                          <SelectValue placeholder={watchedDept ? 'Select category…' : '—'} />
+   466→   466→                        </SelectTrigger>
+   467→   467→                        <SelectContent>
+   468→   468→                          {availableCategories.map((c) => (
+   469→   469→                            <SelectItem key={c.id} value={c.id}>
+   470→   470→                              {c.name}
+   471→   471→                            </SelectItem>
+   472→   472→                          ))}
+   473→   473→                        </SelectContent>
+   474→   474→                      </Select>
+   475→   475→                    )}
+   476→   476→                  />
+   477→   477→                </Field>
+   478→   478→              </div>
+   479→   479→
+   480→   480→              {/* Status + completion indicator */}
+   481→   481→              <div className="grid gap-4 sm:grid-cols-2">
+   482→   482→                <Field label="Status" hint="Review workflow">
+   483→   483→                  <Controller
+   484→   484→                    control={control}
+   485→   485→                    name="status"
+   486→   486→                    render={({ field }) => (
+   487→   487→                      <Select value={field.value} onValueChange={field.onChange}>
+   488→   488→                        <SelectTrigger>
+   489→   489→                          <SelectValue />
+   490→   490→                        </SelectTrigger>
+   491→   491→                        <SelectContent>
+   492→   492→                          <SelectItem value="draft">Draft</SelectItem>
+   493→   493→                          <SelectItem value="review">Review</SelectItem>
+   494→   494→                          <SelectItem value="enriched">Enriched</SelectItem>
+   495→   495→                          <SelectItem value="approved">Approved</SelectItem>
+   496→   496→                          <SelectItem value="published">Published</SelectItem>
+   497→   497→                          <SelectItem value="archived">Archived</SelectItem>
+   498→   498→                        </SelectContent>
+   499→   499→                      </Select>
+   500→   500→                    )}
+   501→   501→                  />
+   502→   502→                </Field>
+   503→   503→                <CompletionIndicator watch={watch} />
+   504→   504→              </div>
+   505→   505→
+   506→   506→              <div className="grid gap-4 sm:grid-cols-2">
+   507→   507→                <Field label="SR (Serial)" error={errors.sr?.message}>
+   508→   508→                  <Input type="number" {...register('sr')} placeholder="e.g. 101" />
+   509→   509→                </Field>
+   510→   510→                <Field label="ND Number" hint="May repeat">
+   511→   511→                  <Input {...register('ndNumber')} placeholder="ND-1001" />
+   512→   512→                </Field>
+   513→   513→                <Field label="Barcode" hint="Must be unique">
+   514→   514→                  <Input {...register('barcode')} placeholder="6281000100012" />
+   515→   515→                </Field>
+   516→   516→                <Field label="Item Code" hint="Must be unique">
+   517→   517→                  <Input {...register('itemCode')} placeholder="ITM-KNIFE-8" />
+   518→   518→                </Field>
+   519→   519→              </div>
+   520→   520→
+   521→   521→              <Field label="Brand" hint="Optional">
+   522→   522→                <Controller
+   523→   523→                  control={control}
+   524→   524→                  name="brandId"
+   525→   525→                  render={({ field }) => (
+   526→   526→                    <Select value={field.value || '__none__'} onValueChange={(v) => field.onChange(v === '__none__' ? '' : v)}>
+   527→   527→                      <SelectTrigger>
+   528→   528→                        <SelectValue placeholder="No brand" />
+   529→   529→                      </SelectTrigger>
+   530→   530→                      <SelectContent>
+   531→   531→                        <SelectItem value="__none__">— No brand —</SelectItem>
+   532→   532→                        {brands.map((b) => (
+   533→   533→                          <SelectItem key={b.id} value={b.id}>
+   534→   534→                            {b.name}
+   535→   535→                          </SelectItem>
+   536→   536→                        ))}
+   537→   537→                      </SelectContent>
+   538→   538→                    </Select>
+   539→   539→                  )}
+   540→   540→                />
+   541→   541→              </Field>
+   542→   542→
+   543→   543→              <Field label="Short Description">
+   544→   544→                <Input {...register('shortDescription')} placeholder="One line summary" />
+   545→   545→              </Field>
+   546→   546→
+   547→   547→              <Field label="Product Overview">
+   548→   548→                <Textarea rows={3} {...register('productOverview')} placeholder="Marketing overview" />
+   549→   549→              </Field>
+   550→   550→
+   551→   551→              <Field label="Exceed English Description">
+   552→   552→                <Textarea rows={4} {...register('exceedEnglishDescription')} />
+   553→   553→              </Field>
+   554→   554→
+   555→   555→              <Field label="Exceed Arabic Description" rtl>
+   556→   556→                <Textarea rows={4} {...register('exceedArabicDescription')} dir="rtl" />
+   557→   557→              </Field>
+   558→   558→            </CardContent>
+   559→   559→          </Card>
+   560→   560→
+   561→   561→          {/* Dimensions & origin */}
+   562→   562→          <Card>
+   563→   563→            <CardHeader>
+   564→   564→              <CardTitle className="text-base">Dimensions & Origin</CardTitle>
+   565→   565→            </CardHeader>
+   566→   566→            <CardContent className="space-y-4">
+   567→   567→              <div className="grid gap-4 sm:grid-cols-3">
+   568→   568→                <Field label="Length" unit="cm">
+   569→   569→                  <Input type="number" step="0.1" {...register('length')} />
+   570→   570→                </Field>
+   571→   571→                <Field label="Width" unit="cm">
+   572→   572→                  <Input type="number" step="0.1" {...register('width')} />
+   573→   573→                </Field>
+   574→   574→                <Field label="Height" unit="cm">
+   575→   575→                  <Input type="number" step="0.1" {...register('height')} />
+   576→   576→                </Field>
+   577→   577→                <Field label="Diameter" unit="cm">
+   578→   578→                  <Input type="number" step="0.1" {...register('diameter')} />
+   579→   579→                </Field>
+   580→   580→                <Field label="Volume" unit="L (litre)">
+   581→   581→                  <Input type="number" step="0.01" {...register('volume')} />
+   582→   582→                </Field>
+   583→   583→                <Field label="PCS">
+   584→   584→                  <Input type="number" {...register('pcs')} />
+   585→   585→                </Field>
+   586→   586→              </div>
+   587→   587→              <Field label="Country of Origin" hint="Dropdown — type to add a custom country">
+   588→   588→                <Controller
+   589→   589→                  control={control}
+   590→   590→                  name="madeIn"
+   591→   591→                  render={({ field }) => (
+   592→   592→                    <ComboboxSingle
+   593→   593→                      options={COUNTRIES}
+   594→   594→                      extraValues={[field.value]}
+   595→   595→                      value={field.value ?? ''}
+   596→   596→                      onChange={field.onChange}
+   597→   597→                      placeholder="Select country…"
+   598→   598→                    />
+   599→   599→                  )}
+   600→   600→                />
+   601→   601→              </Field>
+   602→   602→              <Field label="Price" unit="KWD" hint="Kuwaiti Dinar (3 decimals = fils)">
+   603→   603→                <Input type="number" step="0.001" {...register('price')} placeholder="e.g. 24.500" />
+   604→   604→              </Field>
+   605→   605→            </CardContent>
+   606→   606→          </Card>
+   607→   607→
+   608→   608→          {/* SEO Management */}
+   609→   609→          <Card>
+   610→   610→            <CardHeader>
+   611→   611→              <CardTitle className="text-base">SEO & URL</CardTitle>
+   612→   612→            </CardHeader>
+   613→   613→            <CardContent className="space-y-4">
+   614→   614→              <div className="grid gap-4 sm:grid-cols-2">
+   615→   615→                <Field label="URL Slug" hint="For SEO-friendly URLs">
+   616→   616→                  <Input {...register('slug')} placeholder="glass-tumbler-350ml" />
+   617→   617→                </Field>
+   618→   618→                <Field label="Canonical URL">
+   619→   619→                  <Input {...register('canonicalUrl')} placeholder="https://…" />
+   620→   620→                </Field>
+   621→   621→              </div>
+   622→   622→              <Field label="Meta Title">
+   623→   623→                <Input {...register('metaTitle')} placeholder="SEO title (60 chars max)" />
+   624→   624→              </Field>
+   625→   625→              <Field label="Meta Description">
+   626→   626→                <Textarea rows={2} {...register('metaDescription')} placeholder="SEO description (160 chars max)" />
+   627→   627→              </Field>
+   628→   628→              <Field label="Keywords" hint="Comma separated">
+   629→   629→                <Input {...register('keywords')} placeholder="knife, kitchen, stainless steel" />
+   630→   630→              </Field>
+   631→   631→              <Separator />
+   632→   632→              <p className="text-xs font-medium text-muted-foreground">Open Graph (social sharing)</p>
+   633→   633→              <div className="grid gap-4 sm:grid-cols-2">
+   634→   634→                <Field label="OG Title">
+   635→   635→                  <Input {...register('ogTitle')} placeholder="Defaults to Meta Title" />
+   636→   636→                </Field>
+   637→   637→                <Field label="OG Image URL">
+   638→   638→                  <Input {...register('ogImage')} placeholder="/uploads/…" />
+   639→   639→                </Field>
+   640→   640→              </div>
+   641→   641→              <Field label="OG Description">
+   642→   642→                <Textarea rows={2} {...register('ogDescription')} placeholder="Defaults to Meta Description" />
+   643→   643→              </Field>
+   644→   644→            </CardContent>
+   645→   645→          </Card>
+   646→   646→
+   647→   647→          {/* Homepage merchandising flags */}
+   648→   648→          <Card>
+   649→   649→            <CardHeader>
+   650→   650→              <CardTitle className="text-base">Homepage & Merchandising Flags</CardTitle>
+   651→   651→            </CardHeader>
+   652→   652→            <CardContent>
+   653→   653→              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+   654→   654→                {([
+   655→   655→                  ['isFeatured', 'Featured Product'],
+   656→   656→                  ['isBestSeller', 'Best Seller'],
+   657→   657→                  ['isNewArrival', 'New Arrival'],
+   658→   658→                  ['isPromotional', 'Promotional'],
+   659→   659→                  ['isClearance', 'Clearance'],
+   660→   660→                  ['isRecommended', 'Recommended'],
+   661→   661→                ] as const).map(([key, label]) => (
+   662→   662→                  <Controller
+   663→   663→                    key={key}
+   664→   664→                    control={control}
+   665→   665→                    name={key}
+   666→   666→                    render={({ field }) => (
+   667→   667→                      <label className="flex cursor-pointer items-center gap-2 rounded-md border p-3 text-sm">
+   668→   668→                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+   669→   669→                        {label}
+   670→   670→                      </label>
+   671→   671→                    )}
+   672→   672→                  />
+   673→   673→                ))}
+   674→   674→              </div>
+   675→   675→            </CardContent>
+   676→   676→          </Card>
+   677→   677→
+   678→   678→          {/* Features / Specs / Applications (sortable repeaters) */}
+   679→   679→          <Card>
+   680→   680→            <CardHeader>
+   681→   681→              <CardTitle className="text-base">Features, Specs & Applications</CardTitle>
+   682→   682→            </CardHeader>
+   683→   683→            <CardContent className="space-y-6">
+   684→   684→              <Repeater
+   685→   685→                label="Key Features"
+   686→   686→                description="Drag the handle to reorder. Add as many as needed."
+   687→   687→                placeholder="e.g. Rust Resistant"
+   688→   688→                items={featuresArray.fields as unknown as { feature: string; sortOrder: number }[]}
+   689→   689→                onChange={(items) => {
+   690→   690→                  featuresArray.replace(items as never[])
+   691→   691→                }}
+   692→   692→                getValue={(i) => i.feature}
+   693→   693→                setValue={(i, v) => ({ ...i, feature: v })}
+   694→   694→                makeEmpty={() => ({ feature: '', sortOrder: featuresArray.fields.length })}
+   695→   695→              />
+   696→   696→              <Separator />
+   697→   697→              <Repeater
+   698→   698→                label="Specifications"
+   699→   699→                placeholder="e.g. Blade length: 8 inch"
+   700→   700→                items={specsArray.fields as unknown as { specification: string; sortOrder: number }[]}
+   701→   701→                onChange={(items) => specsArray.replace(items as never[])}
+   702→   702→                getValue={(i) => i.specification}
+   703→   703→                setValue={(i, v) => ({ ...i, specification: v })}
+   704→   704→                makeEmpty={() => ({ specification: '', sortOrder: specsArray.fields.length })}
+   705→   705→              />
+   706→   706→              <Separator />
+   707→   707→              <Repeater
+   708→   708→                label="Applications"
+   709→   709→                placeholder="e.g. Commercial kitchens"
+   710→   710→                items={appsArray.fields as unknown as { application: string; sortOrder: number }[]}
+   711→   711→                onChange={(items) => appsArray.replace(items as never[])}
+   712→   712→                getValue={(i) => i.application}
+   713→   713→                setValue={(i, v) => ({ ...i, application: v })}
+   714→   714→                makeEmpty={() => ({ application: '', sortOrder: appsArray.fields.length })}
+   715→   715→              />
+   716→   716→            </CardContent>
+   717→   717→          </Card>
+   718→   718→
+   719→   719→          {/* Colors / Materials / Additional Info */}
+   720→   720→          <Card>
+   721→   721→            <CardHeader>
+   722→   722→              <CardTitle className="text-base">Colors, Materials & Additional Info</CardTitle>
+   723→   723→            </CardHeader>
+   724→   724→            <CardContent className="space-y-6">
+   725→   725→              <Controller
+   726→   726→                control={control}
+   727→   727→                name="colors"
+   728→   728→                render={({ field }) => (
+   729→   729→                  <Field label="Colors" hint="Dropdown — type to add a custom color">
+   730→   730→                    <ComboboxMulti
+   731→   731→                      options={COLORS}
+   732→   732→                      extraValues={field.value}
+   733→   733→                      values={field.value}
+   734→   734→                      onChange={field.onChange}
+   735→   735→                      placeholder="color"
+   736→   736→                    />
+   737→   737→                  </Field>
+   738→   738→                )}
+   739→   739→              />
+   740→   740→              <Separator />
+   741→   741→              <Controller
+   742→   742→                control={control}
+   743→   743→                name="materials"
+   744→   744→                render={({ field }) => (
+   745→   745→                  <Field label="Materials" hint="Dropdown — type to add a custom material">
+   746→   746→                    <ComboboxMulti
+   747→   747→                      options={MATERIALS}
+   748→   748→                      extraValues={field.value}
+   749→   749→                      values={field.value}
+   750→   750→                      onChange={field.onChange}
+   751→   751→                      placeholder="material"
+   752→   752→                    />
+   753→   753→                  </Field>
+   754→   754→                )}
+   755→   755→              />
+   756→   756→              <Separator />
+   757→   757→              <Controller
+   758→   758→                control={control}
+   759→   759→                name="additionalInfos"
+   760→   760→                render={({ field }) => (
+   761→   761→                  <BulkTagEditor
+   762→   762→                    label="Additional Info"
+   763→   763→                    placeholder="Includes 10 year warranty"
+   764→   764→                    values={field.value}
+   765→   765→                    onChange={field.onChange}
+   766→   766→                  />
+   767→   767→                )}
+   768→   768→              />
+   769→   769→            </CardContent>
+   770→   770→          </Card>
+   771→   771→
+   772→   772→          {/* Media */}
+   773→   773→          <Card>
+   774→   774→            <CardHeader>
+   775→   775→              <CardTitle className="text-base">Media</CardTitle>
+   776→   776→            </CardHeader>
+   777→   777→            <CardContent>
+   778→   778→              <Controller
+   779→   779→                control={control}
+   780→   780→                name="images"
+   781→   781→                render={({ field }) => (
+   782→   782→                  <ImageManager images={field.value} onChange={field.onChange} />
+   783→   783→                )}
+   784→   784→              />
+   785→   785→            </CardContent>
+   786→   786→          </Card>
+   787→   787→        </div>
+   788→   788→
+   789→   789→        {/* Sidebar: inventory + visibility + primary preview */}
+   790→   790→        <div className="space-y-4">
+   791→   791→          <Card>
+   792→   792→            <CardHeader>
+   793→   793→              <CardTitle className="text-base">Inventory &amp; Visibility</CardTitle>
+   794→   794→            </CardHeader>
+   795→   795→            <CardContent className="space-y-4">
+   796→   796→              <Field label="Shuwaikh Showroom">
+   797→   797→                <Input type="number" {...register('shuwaikhShowroom', {
+   798→   798→                  onChange: (e) => {
+   799→   799→                    const sr = Number(e.target.value) || 0
+   800→   800→                    const bs = Number(watch('shuwaikhBasement')) || 0
+   801→   801→                    setValue('totalWarehouses', String(sr + bs))
+   802→   802→                  }
+   803→   803→                })} />
+   804→   804→              </Field>
+   805→   805→              <Field label="Shuwaikh Basement (السرداب)">
+   806→   806→                <Input type="number" {...register('shuwaikhBasement', {
+   807→   807→                  onChange: (e) => {
+   808→   808→                    const bs = Number(e.target.value) || 0
+   809→   809→                    const sr = Number(watch('shuwaikhShowroom')) || 0
+   810→   810→                    setValue('totalWarehouses', String(sr + bs))
+   811→   811→                  }
+   812→   812→                })} />
+   813→   813→              </Field>
+   814→   814→              <Field label="Total Stock">
+   815→   815→                <Input
+   816→   816→                  type="number"
+   817→   817→                  {...register('totalWarehouses')}
+   818→   818→                  readOnly
+   819→   819→                  className="bg-muted/50 cursor-not-allowed"
+   820→   820→                />
+   821→   821→              </Field>
+   822→   822→
+   823→   823→              {/* Per-product low-stock warning threshold.  Drives the stock
+   824→   824→                  status badge + warning banner below.  NOT a global constant. */}
+   825→   825→              <Field
+   826→   826→                label="Low Stock Warning Threshold"
+   827→   827→                hint="When total stock drops to/below this number, the product is flagged Low Stock."
+   828→   828→              >
+   829→   829→                <Input
+   830→   830→                  type="number"
+   831→   831→                  min={0}
+   832→   832→                  {...register('lowStockThreshold', { valueAsNumber: false })}
+   833→   833→                />
+   834→   834→              </Field>
+   835→   835→
+   836→   836→              {/* Live stock-status badge derived from total stock vs THIS
+   837→   837→                  product's threshold. */}
+   838→   838→              <div className="flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2">
+   839→   839→                <span className="text-xs font-medium text-muted-foreground">Stock status</span>
+   840→   840→                <span className={cn('rounded-md border px-2 py-0.5 text-xs font-semibold', stockStatusTone)}>
+   841→   841→                  {stockStatusLabel}
+   842→   842→                </span>
+   843→   843→              </div>
+   844→   844→
+   845→   845→              {/* Warning banner — only shown when stock is at/below the
+   846→   846→                  threshold (i.e. status is Low or Out).  Never shown for
+   847→   847→                  healthy stock. */}
+   848→   848→              {(stockStatus === 'low' || stockStatus === 'out') && (
+   849→   849→                <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
+   850→   850→                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+   851→   851→                  <div>
+   852→   852→                    <p className="font-semibold">
+   853→   853→                      {stockStatus === 'out'
+   854→   854→                        ? 'Product is out of stock.'
+   855→   855→                        : 'Stock below warning threshold.'}
+   856→   856→                    </p>
+   857→   857→                    <p className="mt-0.5 opacity-90">
+   858→   858→                      {stockStatus === 'out'
+   859→   859→                        ? `Total stock is 0. Restock or hide this product from the storefront.`
+   860→   860→                        : `Total stock (${stockNum}) is at or below the threshold (${thresholdNum}). Restock soon.`}
+   861→   861→                    </p>
+   862→   862→                  </div>
+   863→   863→                </div>
+   864→   864→              )}
+   865→   865→
+   866→   866→              {/* Visibility toggle — controls whether the product appears on
+   867→   867→                  the public storefront.  Hidden products remain in the PIM
+   868→   868→                  for internal use. */}
+   869→   869→              <Controller
+   870→   870→                control={control}
+   871→   871→                name="isVisible"
+   872→   872→                render={({ field }) => (
+   873→   873→                  <label className="flex cursor-pointer items-center justify-between rounded-md border p-3 text-sm">
+   874→   874→                    <div>
+   875→   875→                      <span className="font-medium">Visible on storefront</span>
+   876→   876→                      <p className="text-xs text-muted-foreground">
+   877→   877→                        {field.value
+   878→   878→                          ? 'Product is visible to customers.'
+   879→   879→                          : 'Product is hidden from the storefront.'}
+   880→   880→                      </p>
+   881→   881→                    </div>
+   882→   882→                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+   883→   883→                  </label>
+   884→   884→                )}
+   885→   885→              />
+   886→   886→            </CardContent>
+   887→   887→          </Card>
+   888→   888→
+   889→   889→          <Card>
+   890→   890→            <CardHeader>
+   891→   891→              <CardTitle className="flex items-center gap-1.5 text-base">
+   892→   892→                <Star className="h-4 w-4 text-amber-500" />
+   893→   893→                Primary image
+   894→   894→              </CardTitle>
+   895→   895→            </CardHeader>
+   896→   896→            <CardContent>
+   897→   897→              {primaryImage ? (
+   898→   898→                <div className="overflow-hidden rounded-lg border">
+   899→   899→                  { }
+   900→   900→                  <img src={primaryImage.imageUrl} alt="" className="aspect-square w-full object-cover" />
+   901→   901→                </div>
+   902→   902→              ) : (
+   903→   903→                <div className="flex aspect-square items-center justify-center rounded-lg border border-dashed text-xs text-muted-foreground">
+   904→   904→                  No image selected
+   905→   905→                </div>
+   906→   906→              )}
+   907→   907→              <p className="mt-2 text-xs text-muted-foreground">
+   908→   908→                Drag images in the Media section, then click the star to set the primary.
+   909→   909→              </p>
+   910→   910→            </CardContent>
+   911→   911→          </Card>
+   912→   912→        </div>
+   913→   913→      </div>
+   914→   914→
+   915→   915→      {/* Sticky save bar (mobile-friendly) */}
+   916→   916→      <div className="sticky bottom-0 -mx-4 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur lg:mx-0 lg:rounded-lg lg:border">
+   917→   917→        <p className="text-xs text-muted-foreground">
+   918→   918→          {editingId ? 'Changes are saved to the master database.' : 'New product will be added to the catalogue.'}
+   919→   919→        </p>
+   920→   920→        <div className="flex gap-2">
+   921→   921→          <Button type="button" variant="outline" onClick={() => setView('products')} disabled={saving}>
+   922→   922→            Cancel
+   923→   923→          </Button>
+   924→   924→          <Button type="submit" disabled={saving} className="gap-1.5">
+   925→   925→            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+   926→   926→            {saving ? 'Saving…' : 'Save product'}
+   927→   927→          </Button>
+   928→   928→        </div>
+   929→   929→      </div>
+   930→   930→    </form>
+   931→   931→  )
+   932→   932→}
+   933→   933→
+   934→   934→/** Live completion score + missing-field chips shown in the editor. */
+   935→   935→function CompletionIndicator({
+   936→   936→  watch,
+   937→   937→}: {
+   938→   938→  watch: ReturnType<typeof useForm<FormValues>>['watch']
+   939→   939→}) {
+   940→   940→  const v = watch()
+   941→   941→  const product = {
+   942→   942→    productName: v.productName,
+   943→   943→    primaryImageUrl: v.images?.find((i) => i.isPrimary)?.imageUrl ?? v.images?.[0]?.imageUrl ?? null,
+   944→   944→    departmentId: v.departmentId || null,
+   945→   945→    categoryId: v.categoryId || null,
+   946→   946→    productOverview: v.productOverview || null,
+   947→   947→    shortDescription: v.shortDescription || null,
+   948→   948→    features: v.features ?? [],
+   949→   949→    specifications: v.specifications ?? [],
+   950→   950→    applications: v.applications ?? [],
+   951→   951→    exceedArabicDescription: v.exceedArabicDescription || null,
+   952→   952→    price: v.price ? Number(v.price) : null,
+   953→   953→    totalWarehouses: Number(v.totalWarehouses) || 0,
+   954→   954→    shuwaikhShowroom: Number(v.shuwaikhShowroom) || 0,
+   955→   955→    shuwaikhBasement: Number(v.shuwaikhBasement) || 0,
+   956→   956→    images: v.images ?? [],
+   957→   957→    status: v.status,
+   958→   958→  } as never
+   959→   959→  const completion = computeCompletion(product)
+   960→   960→  const scoreColor =
+   961→   961→    completion.score >= 80
+   962→   962→      ? 'text-emerald-600'
+   963→   963→      : completion.score >= 50
+   964→   964→        ? 'text-amber-600'
+   965→   965→        : 'text-rose-600'
+   966→   966→  return (
+   967→   967→    <div className="space-y-1.5">
+   968→   968→      <div className="flex items-center justify-between">
+   969→   969→        <Label>Completion</Label>
+   970→   970→        <span className="text-[11px] text-muted-foreground">missing: {completion.missingCount}</span>
+   971→   971→      </div>
+   972→   972→      <div className="rounded-md border p-3">
+   973→   973→        <div className="flex items-center gap-2">
+   974→   974→          <span className={`text-2xl font-bold tabular-nums ${scoreColor}`}>{completion.score}%</span>
+   975→   975→          <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+   976→   976→            <div
+   977→   977→              className={`h-full rounded-full ${completion.score >= 80 ? 'bg-emerald-500' : completion.score >= 50 ? 'bg-amber-500' : 'bg-rose-500'}`}
+   978→   978→              style={{ width: `${completion.score}%` }}
+   979→   979→            />
+   980→   980→          </div>
+   981→   981→        </div>
+   982→   982→        {completion.missingFields.length > 0 && (
+   983→   983→          <p className="mt-2 text-[11px] text-muted-foreground">
+   984→   984→            Missing: {completion.missingFields.map((f) => f.label).join(', ')}
+   985→   985→          </p>
+   986→   986→        )}
+   987→   987→        {completion.missingCount === 0 && (
+   988→   988→          <p className="mt-2 text-[11px] text-emerald-600">All fields complete — ready to approve.</p>
+   989→   989→        )}
+   990→   990→      </div>
+   991→   991→    </div>
+   992→   992→  )
+   993→   993→}
+   994→   994→
+   995→   995→function Field({
+   996→   996→  label,
+   997→   997→  hint,
+   998→   998→  error,
+   999→   999→  children,
+  1000→  1000→  rtl,
+  1001→  1001→  unit,
+  1002→  1002→  required,
+  1003→  1003→}: {
+  1004→  1004→  label: string
+  1005→  1005→  hint?: string
+  1006→  1006→  error?: string
+  1007→  1007→  children: React.ReactNode
+  1008→  1008→  rtl?: boolean
+  1009→  1009→  unit?: string
+  1010→  1010→  required?: boolean
+  1011→  1011→}) {
+  1012→  1012→  return (
+  1013→  1013→    <div className="space-y-1.5">
+  1014→  1014→      <div className="flex items-center justify-between gap-2">
+  1015→  1015→        <Label className={rtl ? 'text-right' : ''}>
+  1016→  1016→          {label}
+  1017→  1017→          {required && <span className="ml-0.5 text-destructive">*</span>}
+  1018→  1018→          {unit && <span className="ml-1 text-[11px] font-normal text-muted-foreground">({unit})</span>}
+  1019→  1019→        </Label>
+  1020→  1020→        {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
+  1021→  1021→      </div>
+  1022→  1022→      {children}
+  1023→  1023→      {error && <p className="text-xs text-destructive">{error}</p>}
+  1024→  1024→    </div>
+  1025→  1025→  )
+  1026→  1026→}
+  1027→  1027→

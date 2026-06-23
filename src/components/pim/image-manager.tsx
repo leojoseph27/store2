@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useDropzone } from 'react-dropzone'
 import {
   DndContext,
@@ -17,7 +17,7 @@ import {
   horizontalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ImageIcon, Star, Trash2, UploadCloud, Loader2 } from 'lucide-react'
+import { ImageIcon, Star, Trash2, UploadCloud, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/lib/api-client'
 import type { ProductImage } from '@/lib/types'
@@ -94,6 +94,32 @@ export function ImageManager({ images, onChange }: Props) {
     onChange(next)
   }
 
+  // Replace a single image in-place: uploads the new file, swaps the URL +
+  // thumbUrl, and preserves isPrimary + sortOrder.  Used when staff want to
+  // swap a product photo without losing its position or primary status.
+  const [replacingIndex, setReplacingIndex] = useState<number | null>(null)
+  const replace = useCallback(
+    async (index: number, file: File) => {
+      setReplacingIndex(index)
+      try {
+        const results = await api.uploadImages([file])
+        const r = results[0]
+        const next = images.map((img, i) =>
+          i === index
+            ? { ...img, imageUrl: r.imageUrl, thumbUrl: r.thumbUrl }
+            : img,
+        )
+        onChange(next)
+        toast.success('Image replaced — sort order + primary status preserved')
+      } catch (e) {
+        toast.error(e instanceof ApiError ? e.message : 'Replace failed')
+      } finally {
+        setReplacingIndex(null)
+      }
+    },
+    [images, onChange],
+  )
+
   return (
     <div className="space-y-4">
       <div
@@ -128,8 +154,10 @@ export function ImageManager({ images, onChange }: Props) {
                   key={ids[index]}
                   id={ids[index]}
                   image={img}
+                  replacing={replacingIndex === index}
                   onSetPrimary={() => setPrimary(index)}
                   onRemove={() => remove(index)}
+                  onReplace={(file) => replace(index, file)}
                 />
               ))}
             </div>
@@ -150,13 +178,17 @@ export function ImageManager({ images, onChange }: Props) {
 function ImageTile({
   id,
   image,
+  replacing,
   onSetPrimary,
   onRemove,
+  onReplace,
 }: {
   id: string
   image: ProductImage
+  replacing: boolean
   onSetPrimary: () => void
   onRemove: () => void
+  onReplace: (file: File) => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
   const style = {
@@ -164,6 +196,22 @@ function ImageTile({
     transition,
     opacity: isDragging ? 0.5 : 1,
   }
+
+  // Hidden file input for the Replace action.  When the user clicks Replace,
+  // we programmatically click this input to open the file picker.
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const handleReplaceClick = () => {
+    fileInputRef.current?.click()
+  }
+
+  const handleFileSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) onReplace(file)
+    // Reset the input so the same file can be selected again later.
+    e.target.value = ''
+  }
+
   return (
     <div
       ref={setNodeRef}
@@ -173,20 +221,33 @@ function ImageTile({
         image.isPrimary && 'ring-2 ring-primary ring-offset-1',
       )}
     >
-      { }
-      <img
-        src={image.thumbUrl ?? image.imageUrl}
-        alt=""
-        className="h-full w-full cursor-grab object-cover active:cursor-grabbing"
-        {...attributes}
-        {...listeners}
-      />
+      {replacing ? (
+        <div className="flex h-full w-full items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : (
+        <img
+          src={image.thumbUrl ?? image.imageUrl}
+          alt=""
+          className="h-full w-full cursor-grab object-cover active:cursor-grabbing"
+          {...attributes}
+          {...listeners}
+        />
+      )}
       {image.isPrimary && (
         <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground">
           <Star className="h-2.5 w-2.5 fill-current" />
           Primary
         </span>
       )}
+      {/* Hidden file input for Replace */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        className="hidden"
+        onChange={handleFileSelected}
+      />
       <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1 bg-gradient-to-t from-black/70 to-transparent p-1.5 opacity-0 transition-opacity group-hover:opacity-100">
         {!image.isPrimary && (
           <Button
@@ -200,6 +261,17 @@ function ImageTile({
             <Star className="h-3.5 w-3.5" />
           </Button>
         )}
+        <Button
+          type="button"
+          variant="secondary"
+          size="icon"
+          className="h-7 w-7"
+          onClick={handleReplaceClick}
+          disabled={replacing}
+          aria-label="Replace image"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+        </Button>
         <Button
           type="button"
           variant="secondary"

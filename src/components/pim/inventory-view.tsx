@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback, useMemo } from 'react'
 import {
   Warehouse as WarehouseIcon,
-  ArrowLeftRight,
   ClipboardList,
   TrendingUp,
   AlertTriangle,
@@ -27,7 +26,6 @@ import {
   type InventoryDashboard,
   type InventoryTransaction,
   type Product,
-  type StockTransfer,
   type Warehouse,
 } from '@/lib/api-client'
 import { useApp } from '@/lib/store'
@@ -72,34 +70,6 @@ import {
 import { formatPrice, formatNumber, formatRelative } from '@/lib/format'
 import { CurrencyValue } from '@/components/pim/currency-value'
 import { cn } from '@/lib/utils'
-
-// StockTransfer rows from the list endpoint also carry an `itemCount` and the
-// from/to warehouse names — both optional in the base interface.
-type TransferRow = StockTransfer & {
-  itemCount?: number
-  fromWarehouseName?: string
-  fromWarehouseCode?: string
-  toWarehouseName?: string
-  toWarehouseCode?: string
-}
-
-type TransferStatus = 'draft' | 'pending' | 'approved' | 'completed' | 'cancelled'
-
-const TRANSFER_STATUS_LABEL: Record<TransferStatus, string> = {
-  draft: 'Draft',
-  pending: 'Pending',
-  approved: 'Approved',
-  completed: 'Completed',
-  cancelled: 'Cancelled',
-}
-
-const TRANSFER_STATUS_TONE: Record<TransferStatus, string> = {
-  draft: 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300',
-  pending: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-  approved: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
-  completed: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-  cancelled: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
-}
 
 // Ledger transaction types → badge tone.  Same palette idea as transfer status.
 const TX_TYPE_TONE: Record<string, string> = {
@@ -190,35 +160,19 @@ export function InventoryView() {
       {/* Stock by warehouse */}
       <WarehouseBreakdown dashboard={dashboard} loading={loading} />
 
-      {/* Pending POs / Transfers mini stats */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <MiniStat
-          label="Pending Transfers"
-          value={dashboard?.pendingTransfers}
-          loading={loading}
-          icon={ArrowLeftRight}
-        />
-        <MiniStat
-          label="Pending POs"
-          value={dashboard?.pendingPOs}
-          loading={loading}
-          icon={ClipboardList}
-        />
-      </div>
-
       {/* Top stocked products */}
       <TopStocked dashboard={dashboard} loading={loading} />
 
-      {/* Tabs: Stock / Adjustments / Quick Stock Update */}
+      {/* Tabs: Stock Ledger / Stock Movements / Quick Stock Update */}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="stock" className="gap-1.5">
             <ClipboardList className="h-4 w-4" />
-            Stock
+            Stock Ledger
           </TabsTrigger>
           <TabsTrigger value="adjustments" className="gap-1.5">
             <TrendingUp className="h-4 w-4" />
-            Adjustments
+            Stock Movements
           </TabsTrigger>
           <TabsTrigger value="quick-stock" className="gap-1.5">
             <WarehouseIcon className="h-4 w-4" />
@@ -673,527 +627,9 @@ function LedgerTab({ refreshKey }: { refreshKey: number }) {
 }
 
 // ---------------------------------------------------------------------------
-// Transfers tab — list + create dialog + view/complete dialog
+// Adjustments tab — record a manual adjustment / damage / return
 // ---------------------------------------------------------------------------
 
-function TransfersTab({
-  refreshKey,
-  onChanged,
-}: {
-  refreshKey: number
-  onChanged: () => void
-}) {
-  const [transfers, setTransfers] = useState<TransferRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [createOpen, setCreateOpen] = useState(false)
-  const [viewId, setViewId] = useState<string | null>(null)
-
-  const fetch = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await api.listStockTransfers()
-      setTransfers(res.data as TransferRow[])
-    } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'Failed to load transfers')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    fetch()
-  }, [fetch, refreshKey])
-
-  return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="text-base">Stock Transfers</CardTitle>
-            <CardDescription className="text-xs">
-              Move stock between warehouses.  Drafts do not move stock until completed.
-            </CardDescription>
-          </div>
-          <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
-            New Transfer
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-xs text-muted-foreground">
-          {loading ? 'Loading…' : `${transfers.length} transfer${transfers.length === 1 ? '' : 's'}`}
-        </p>
-        <div className="max-h-[520px] overflow-y-auto rounded-md border">
-          <Table>
-            <TableHeader className="sticky top-0 z-10 bg-card">
-              <TableRow className="bg-muted/40">
-                <TableHead>Transfer #</TableHead>
-                <TableHead>Route</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Items</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                Array.from({ length: 5 }).map((_, i) => (
-                  <TableRow key={i}>
-                    <TableCell colSpan={6}>
-                      <Skeleton className="h-5 w-full" />
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : transfers.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
-                    No transfers yet — click “New Transfer” to create one.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                transfers.map((t) => {
-                  const status = t.status as TransferStatus
-                  return (
-                    <TableRow key={t.id} className="cursor-pointer" onClick={() => setViewId(t.id)}>
-                      <TableCell className="font-mono text-xs">{t.transferNumber}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1.5 text-sm">
-                          <span className="truncate">{t.fromWarehouseName ?? '—'}</span>
-                          <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" />
-                          <span className="truncate">{t.toWarehouseName ?? '—'}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            'border-transparent text-[10px] font-normal',
-                            TRANSFER_STATUS_TONE[status],
-                          )}
-                        >
-                          {TRANSFER_STATUS_LABEL[status] ?? status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{t.itemCount ?? 0}</TableCell>
-                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                        {formatRelative(t.transferDate)}
-                      </TableCell>
-                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                        {(status === 'draft' || status === 'pending' || status === 'approved') && (
-                          <CompleteButton id={t.id} onDone={() => { fetch(); onChanged() }} />
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </CardContent>
-
-      <TransferCreateDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        onCreated={() => {
-          setCreateOpen(false)
-          fetch()
-          onChanged()
-        }}
-      />
-      {viewId && (
-        <TransferDetailDialog
-          id={viewId}
-          onOpenChange={(o) => !o && setViewId(null)}
-          onChanged={() => {
-            fetch()
-            onChanged()
-          }}
-        />
-      )}
-    </Card>
-  )
-}
-
-function CompleteButton({ id, onDone }: { id: string; onDone: () => void }) {
-  const [busy, setBusy] = useState(false)
-  const handle = async () => {
-    setBusy(true)
-    try {
-      await api.completeStockTransfer(id)
-      toast.success('Transfer completed — stock moved')
-      onDone()
-    } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'Failed to complete transfer')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Button size="sm" variant="outline" className="gap-1.5" onClick={handle} disabled={busy}>
-      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-      Complete
-    </Button>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Transfer create dialog — from/to warehouse, dynamic items, notes
-// ---------------------------------------------------------------------------
-
-interface TransferItemDraft {
-  key: string
-  productId: string
-  quantity: string
-}
-
-function TransferCreateDialog({
-  open,
-  onOpenChange,
-  onCreated,
-}: {
-  open: boolean
-  onOpenChange: (o: boolean) => void
-  onCreated: () => void
-}) {
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [products, setProducts] = useState<Product[]>([])
-  const [fromId, setFromId] = useState('')
-  const [toId, setToId] = useState('')
-  const [notes, setNotes] = useState('')
-  const [items, setItems] = useState<TransferItemDraft[]>([
-    { key: Math.random().toString(36).slice(2), productId: '', quantity: '1' },
-  ])
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (open) {
-      api.listWarehouses(true).then((r) => setWarehouses(r.data)).catch(() => undefined)
-      api
-        .listProducts({ page: 1, pageSize: 200, sortBy: 'productName', sortDir: 'asc' })
-        .then((r) => setProducts(r.data))
-        .catch(() => undefined)
-      setFromId('')
-      setToId('')
-      setNotes('')
-      setItems([
-        { key: Math.random().toString(36).slice(2), productId: '', quantity: '1' },
-      ])
-    }
-  }, [open])
-
-  const updateItem = (key: string, patch: Partial<TransferItemDraft>) => {
-    setItems((arr) => arr.map((it) => (it.key === key ? { ...it, ...patch } : it)))
-  }
-  const removeItem = (key: string) =>
-    setItems((arr) => (arr.length === 1 ? arr : arr.filter((it) => it.key !== key)))
-  const addItem = () =>
-    setItems((arr) => [
-      ...arr,
-      { key: Math.random().toString(36).slice(2), productId: '', quantity: '1' },
-    ])
-
-  const canSave =
-    fromId &&
-    toId &&
-    fromId !== toId &&
-    items.some((i) => i.productId && Number(i.quantity) > 0) &&
-    !saving
-
-  const handleSave = async () => {
-    if (!fromId || !toId) {
-      toast.error('Select source and destination warehouses')
-      return
-    }
-    if (fromId === toId) {
-      toast.error('Source and destination must differ')
-      return
-    }
-    const cleanItems = items
-      .filter((i) => i.productId && Number(i.quantity) > 0)
-      .map((i) => ({ productId: i.productId, quantity: Math.trunc(Number(i.quantity)) }))
-    if (cleanItems.length === 0) {
-      toast.error('Add at least one item with a positive quantity')
-      return
-    }
-    setSaving(true)
-    try {
-      await api.createStockTransfer({
-        fromWarehouseId: fromId,
-        toWarehouseId: toId,
-        notes: notes.trim() || undefined,
-        items: cleanItems,
-      })
-      toast.success('Transfer created as draft')
-      onCreated()
-    } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'Failed to create transfer')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>New Stock Transfer</DialogTitle>
-          <DialogDescription>
-            Move stock between warehouses.  Created as draft — stock moves only when the transfer
-            is marked completed.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4 py-1">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>From warehouse</Label>
-              <Select value={fromId} onValueChange={setFromId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Source warehouse…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {warehouses.map((w) => (
-                    <SelectItem key={w.id} value={w.id}>
-                      {w.name} ({w.code})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>To warehouse</Label>
-              <Select value={toId} onValueChange={setToId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Destination warehouse…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {warehouses
-                    .filter((w) => w.id !== fromId)
-                    .map((w) => (
-                      <SelectItem key={w.id} value={w.id}>
-                        {w.name} ({w.code})
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label>Items</Label>
-              <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={addItem}>
-                <Plus className="h-3.5 w-3.5" />
-                Add item
-              </Button>
-            </div>
-            <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
-              {items.map((it) => (
-                <div key={it.key} className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <ProductSearchPopover value={it.productId} onChange={(v) => updateItem(it.key, { productId: v })} placeholder="Search product…" />
-                  </div>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={it.quantity}
-                    onChange={(e) => updateItem(it.key, { quantity: e.target.value })}
-                    className="w-20"
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => removeItem(it.key)}
-                    disabled={items.length === 1}
-                    aria-label="Remove item"
-                  >
-                    <Trash2 className="h-4 w-4 text-muted-foreground" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Notes (optional)</Label>
-            <Textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={2}
-              placeholder="Reference, reason, special instructions…"
-            />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button onClick={handleSave} disabled={!canSave} className="gap-1.5">
-            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-            {saving ? 'Creating…' : 'Create draft'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Transfer detail dialog — view items + complete
-// ---------------------------------------------------------------------------
-
-function TransferDetailDialog({
-  id,
-  onOpenChange,
-  onChanged,
-}: {
-  id: string
-  onOpenChange: (o: boolean) => void
-  onChanged: () => void
-}) {
-  const [transfer, setTransfer] = useState<
-    (StockTransfer & { items?: { productId: string; productName?: string | null; variantName?: string | null; quantity: number }[] }) | null
-  >(null)
-  const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    const run = async () => {
-      setLoading(true)
-      try {
-        const t = await api.getStockTransfer(id)
-        if (!cancelled) setTransfer(t)
-      } catch (e) {
-        if (!cancelled) {
-          toast.error(e instanceof ApiError ? e.message : 'Failed to load transfer')
-        }
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-    run()
-    return () => {
-      cancelled = true
-    }
-  }, [id])
-
-  const status = transfer?.status as TransferStatus | undefined
-  const canComplete =
-    status && ['draft', 'pending', 'approved'].includes(status) && (transfer?.items?.length ?? 0) > 0
-
-  const handleComplete = async () => {
-    setBusy(true)
-    try {
-      await api.completeStockTransfer(id)
-      toast.success('Transfer completed — stock moved')
-      onChanged()
-      onOpenChange(false)
-    } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'Failed to complete transfer')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <span>Transfer</span>
-            {transfer && (
-              <Badge variant="outline" className="font-mono text-[10px]">
-                {transfer.transferNumber}
-              </Badge>
-            )}
-          </DialogTitle>
-          <DialogDescription>
-            {transfer
-              ? `${transfer.fromWarehouseName ?? '—'} → ${transfer.toWarehouseName ?? '—'}`
-              : 'Loading…'}
-          </DialogDescription>
-        </DialogHeader>
-
-        {loading ? (
-          <div className="space-y-2 py-4">
-            <Skeleton className="h-6 w-full" />
-            <Skeleton className="h-6 w-full" />
-            <Skeleton className="h-6 w-full" />
-          </div>
-        ) : transfer ? (
-          <div className="space-y-4 py-1">
-            <div className="flex flex-wrap items-center gap-3">
-              <Badge
-                variant="outline"
-                className={cn('border-transparent', TRANSFER_STATUS_TONE[status as TransferStatus])}
-              >
-                {TRANSFER_STATUS_LABEL[status as TransferStatus] ?? status}
-              </Badge>
-              <span className="text-xs text-muted-foreground">
-                Created {formatRelative(transfer.transferDate)}
-              </span>
-              {transfer.completedDate && (
-                <span className="text-xs text-muted-foreground">
-                  Completed {formatRelative(transfer.completedDate)}
-                </span>
-              )}
-              <span className="text-xs text-muted-foreground">by {transfer.createdBy}</span>
-            </div>
-
-            {transfer.notes && (
-              <div className="rounded-md border bg-muted/30 p-3 text-sm">{transfer.notes}</div>
-            )}
-
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-muted/40">
-                    <TableHead>Product</TableHead>
-                    <TableHead>Variant</TableHead>
-                    <TableHead className="text-right">Qty</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(transfer.items ?? []).map((it, idx) => (
-                    <TableRow key={idx}>
-                      <TableCell className="font-medium">{it.productName ?? '—'}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {it.variantName ?? '—'}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{it.quantity}</TableCell>
-                    </TableRow>
-                  ))}
-                  {(!transfer.items || transfer.items.length === 0) && (
-                    <TableRow>
-                      <TableCell colSpan={3} className="py-6 text-center text-sm text-muted-foreground">
-                        No items on this transfer.
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </div>
-        ) : null}
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Close
-          </Button>
-          {canComplete && (
-            <Button onClick={handleComplete} disabled={busy} className="gap-1.5">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              Complete &amp; move stock
-            </Button>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
 
 // ---------------------------------------------------------------------------
 // Adjustments tab — record a manual adjustment / damage / return
@@ -1203,10 +639,11 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
   const [productId, setProductId] = useState('')
   const [warehouseId, setWarehouseId] = useState('')
-  const [type, setType] = useState<'adjustment' | 'damage' | 'return'>('adjustment')
+  const [type, setType] = useState<'stock-in' | 'adjustment' | 'damage' | 'return'>('stock-in')
   const [quantity, setQuantity] = useState('')
   const [sign, setSign] = useState<1 | -1>(1)
   const [reason, setReason] = useState('')
+  const [referenceNumber, setReferenceNumber] = useState('')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -1214,11 +651,11 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
     api.listWarehouses(true).then((r) => setWarehouses(r.data)).catch(() => undefined)
   }, [])
 
-  // Pre-fill the sign hint based on type: damage defaults to negative,
-  // return defaults to positive, adjustment leaves the operator's choice.
+  // Pre-fill the sign hint based on type: stock-in/return default to positive,
+  // damage defaults to negative, adjustment leaves the operator's choice.
   useEffect(() => {
     if (type === 'damage') setSign(-1)
-    if (type === 'return') setSign(1)
+    if (type === 'stock-in' || type === 'return') setSign(1)
   }, [type])
 
   const qty = Number(quantity)
@@ -1240,6 +677,7 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
         type,
         quantityChanged: sign * Math.trunc(qty),
         reason: reason.trim(),
+        referenceNumber: referenceNumber.trim() || undefined,
         notes: notes.trim() || undefined,
       })
       toast.success(
@@ -1248,6 +686,7 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
       // Reset the form for the next entry, keep warehouse + product selection.
       setQuantity('')
       setReason('')
+      setReferenceNumber('')
       setNotes('')
       onChanged()
     } catch (e) {
@@ -1257,13 +696,20 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
     }
   }
 
+  const typeLabel = {
+    'stock-in': 'Stock Arrival',
+    'adjustment': 'Adjustment',
+    'damage': 'Damage / Loss',
+    'return': 'Return Restock',
+  }[type]
+
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">Record Adjustment</CardTitle>
+        <CardTitle className="text-base">Record Stock Movement</CardTitle>
         <CardDescription className="text-xs">
-          Manually correct stock for damage, customer returns or cycle-count adjustments.  Every
-          change is written to the immutable ledger.
+          Record stock arrivals, manual adjustments, damage write-offs, and return restocks.
+          Every movement creates an immutable ledger entry with reason, reference, and user.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -1273,10 +719,10 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
             <ProductSearchPopover value={productId} onChange={setProductId} placeholder="Search product to adjust…" />
           </div>
           <div className="space-y-1.5">
-            <Label>Warehouse</Label>
+            <Label>Stock Location</Label>
             <Select value={warehouseId} onValueChange={setWarehouseId}>
               <SelectTrigger>
-                <SelectValue placeholder="Select warehouse…" />
+                <SelectValue placeholder="Select location…" />
               </SelectTrigger>
               <SelectContent>
                 {warehouses.map((w) => (
@@ -1291,15 +737,16 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="space-y-1.5">
-            <Label>Type</Label>
+            <Label>Movement Type</Label>
             <Select value={type} onValueChange={(v) => setType(v as typeof type)}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="stock-in">Stock Arrival</SelectItem>
                 <SelectItem value="adjustment">Adjustment (correction)</SelectItem>
-                <SelectItem value="damage">Damage / loss</SelectItem>
-                <SelectItem value="return">Customer return</SelectItem>
+                <SelectItem value="damage">Damage / Loss</SelectItem>
+                <SelectItem value="return">Return Restock</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -1328,7 +775,7 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
               </Button>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Use Add for returns / corrections, Remove for damage / losses.
+              Use Add for arrivals / returns, Remove for damage / losses.
             </p>
           </div>
           <div className="space-y-1.5">
@@ -1338,7 +785,7 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
               min={1}
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
-              placeholder="e.g. 5"
+              placeholder="e.g. 50"
             />
             <p className="text-[11px] text-muted-foreground">
               Recorded as <span className="font-mono">{sign === 1 ? '+' : '−'}{qty > 0 ? qty : 'N'}</span>
@@ -1346,15 +793,28 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <Label>
-            Reason <span className="text-destructive">*</span>
-          </Label>
-          <Input
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. Broken in transit, cycle count adjustment, customer return RMA-1234"
-          />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>
+              Reason <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Stock received from ERP, broken in transit, cycle count adjustment"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Reference Number (optional)</Label>
+            <Input
+              value={referenceNumber}
+              onChange={(e) => setReferenceNumber(e.target.value)}
+              placeholder="e.g. ERP-PO-12345, supplier invoice #, RMA-6789"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Links this movement to an external document for audit.
+            </p>
+          </div>
         </div>
 
         <div className="space-y-1.5">
@@ -1370,11 +830,11 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
         <div className="flex items-center justify-between border-t pt-3">
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Clock className="h-3.5 w-3.5" />
-            Recorded to ledger as “{type}” with reference to “{reason || '—'}”.
+            Recorded to ledger as &ldquo;{type}&rdquo; ({typeLabel}) — user + date auto-stamped.
           </p>
           <Button onClick={handleSave} disabled={!canSave} className="gap-1.5">
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            {saving ? 'Saving…' : 'Record adjustment'}
+            {saving ? 'Saving…' : 'Record movement'}
           </Button>
         </div>
       </CardContent>

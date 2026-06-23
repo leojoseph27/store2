@@ -1,0 +1,797 @@
+     1→     1→import { NextRequest, NextResponse } from 'next/server'
+     2→     2→import { db } from '@/lib/db'
+     3→     3→import { readWorkbook, rowToProductInput, suggestMappings, validateRow } from '@/lib/excel'
+     4→     4→import type {
+     5→     5→  ColumnMapping,
+     6→     6→  ImportMatchBy,
+     7→     7→  ImportMode,
+     8→     8→  ImportResultResponse,
+     9→     9→  ProductInput,
+    10→    10→} from '@/lib/types'
+    11→    11→
+    12→    12→// POST /api/import/excel
+    13→    13→//
+    14→    14→// Multipart form data:
+    15→    15→//   file      -> the xlsx file
+    16→    16→//   mapping   -> JSON string of ColumnMapping[] (defaults to suggested)
+    17→    17→//   skipErrors -> 'true' to skip invalid rows instead of aborting
+    18→    18→//   mode      -> 'create' | 'update' | 'upsert' (default 'create')
+    19→    19→//   matchBy   -> 'ndNumber' | 'barcode' | 'itemCode' (default 'barcode')
+    20→    20→//
+    21→    21→// Behaviour per mode:
+    22→    22→//   create  — only insert new products. Duplicates (matching barcode or
+    23→    23→//             itemCode) produce errors (existing behaviour).
+    24→    24→//   update  — only update existing products matched by `matchBy`. Rows whose
+    25→    25→//             matchBy key is not found in the DB are skipped/errored.
+    26→    26→//   upsert  — insert new products AND update existing ones (matched by
+    27→    27→//             matchBy).
+    28→    28→//
+    29→    29→// Update semantics:
+    30→    30→//   * Only fields that are present in the Excel row (i.e. whose target field
+    31→    31→//     is in the column mapping) are written — unmapped fields keep their
+    32→    32→//     current value.
+    33→    33→//   * Multi-value collections (features, specs, applications, colors,
+    34→    34→//     materials, additionalInfos, images) are fully replaced when their
+    35→    35→//     target field is mapped.
+    36→    36→//   * Stock (shuwaikhShowroom, shuwaikhBasement) is REPLACED (not
+    37→    37→//     incremented) when mapped. An InventoryTransaction ledger row of type
+    38→    38→//     'adjustment' with reason 'Excel import update' is written for every
+    39→    39→//     warehouse whose stock actually changed.
+    40→    40→//
+    41→    41→// Imports are flushed in batches of 250 rows wrapped in a single transaction
+    42→    42→// per batch — designed to handle tens of thousands of rows.
+    43→    43→
+    44→    44→const BATCH_SIZE = 250
+    45→    45→
+    46→    46→const ALLOWED_MODES: ImportMode[] = ['create', 'update', 'upsert']
+    47→    47→const ALLOWED_MATCH_BY: ImportMatchBy[] = ['ndNumber', 'barcode', 'itemCode']
+    48→    48→
+    49→    49→// Maps Excel target fields (the keys the user maps columns to in the UI) to
+    50→    50→// the matching scalar key on ProductInput. Multi-value collections are
+    51→    51→// handled separately in `buildUpdate` because they require replace semantics
+    52→    52→// (delete-many + re-create).
+    53→    53→const SCALAR_TARGET_TO_INPUT: Record<string, keyof ProductInput> = {
+    54→    54→  sr: 'sr',
+    55→    55→  productName: 'productName',
+    56→    56→  productOverview: 'productOverview',
+    57→    57→  shortDescription: 'shortDescription',
+    58→    58→  exceedEnglishDescription: 'exceedEnglishDescription',
+    59→    59→  exceedArabicDescription: 'exceedArabicDescription',
+    60→    60→  ndNumber: 'ndNumber',
+    61→    61→  barcode: 'barcode',
+    62→    62→  length: 'length',
+    63→    63→  width: 'width',
+    64→    64→  height: 'height',
+    65→    65→  diameter: 'diameter',
+    66→    66→  volume: 'volume',
+    67→    67→  madeIn: 'madeIn',
+    68→    68→  pcs: 'pcs',
+    69→    69→  price: 'price',
+    70→    70→  itemCode: 'itemCode',
+    71→    71→}
+    72→    72→
+    73→    73→interface ExistingProduct {
+    74→    74→  id: string
+    75→    75→  ndNumber: string | null
+    76→    76→  barcode: string | null
+    77→    77→  itemCode: string | null
+    78→    78→  shuwaikhShowroom: number
+    79→    79→  shuwaikhBasement: number
+    80→    80→}
+    81→    81→
+    82→    82→interface LedgerEntry {
+    83→    83→  productId: string
+    84→    84→  warehouseId: string
+    85→    85→  type: 'adjustment'
+    86→    86→  quantityBefore: number
+    87→    87→  quantityChanged: number
+    88→    88→  quantityAfter: number
+    89→    89→  reason: string
+    90→    90→  notes: string
+    91→    91→  user: string
+    92→    92→}
+    93→    93→
+    94→    94→interface PendingUpdate {
+    95→    95→  id: string
+    96→    96→  data: Record<string, unknown>
+    97→    97→  ledgers: LedgerEntry[]
+    98→    98→  // When a key is present (even as []), the corresponding child collection is
+    99→    99→  // fully replaced (deleteMany + createMany). When undefined, it's left
+   100→   100→  // untouched.
+   101→   101→  replaceFeatures?: { feature: string; sortOrder: number }[]
+   102→   102→  replaceSpecifications?: { specification: string; sortOrder: number }[]
+   103→   103→  replaceApplications?: { application: string; sortOrder: number }[]
+   104→   104→  replaceColors?: { color: string }[]
+   105→   105→  replaceMaterials?: { material: string }[]
+   106→   106→  replaceAdditionalInfos?: { info: string }[]
+   107→   107→  replaceImages?: {
+   108→   108→    imageUrl: string
+   109→   109→    thumbUrl: string | null
+   110→   110→    isPrimary: boolean
+   111→   111→    sortOrder: number
+   112→   112→  }[]
+   113→   113→}
+   114→   114→
+   115→   115→function getMatchByValue(input: ProductInput, matchBy: ImportMatchBy): string | null {
+   116→   116→  if (matchBy === 'ndNumber') return input.ndNumber ?? null
+   117→   117→  if (matchBy === 'barcode') return input.barcode ?? null
+   118→   118→  return input.itemCode ?? null
+   119→   119→}
+   120→   120→
+   121→   121→/**
+   122→   122→ * Build a PendingUpdate for an existing product, including only the fields
+   123→   123→ * that are present in the Excel mapping. Stock changes generate ledger
+   124→   124→ * entries; multi-value collections are scheduled for full replacement.
+   125→   125→ */
+   126→   126→function buildUpdate(
+   127→   127→  input: ProductInput,
+   128→   128→  existing: ExistingProduct,
+   129→   129→  mappedTargets: Set<string>,
+   130→   130→  rowIndex: number,
+   131→   131→  fileName: string,
+   132→   132→  showroomWh: { id: string } | null,
+   133→   133→  basementWh: { id: string } | null,
+   134→   134→): PendingUpdate {
+   135→   135→  const data: Record<string, unknown> = {}
+   136→   136→  const ledgers: LedgerEntry[] = []
+   137→   137→  const pending: PendingUpdate = { id: existing.id, data, ledgers }
+   138→   138→
+   139→   139→  // --- Scalar fields ---
+   140→   140→  for (const [targetField, inputKey] of Object.entries(SCALAR_TARGET_TO_INPUT)) {
+   141→   141→    if (!mappedTargets.has(targetField)) continue
+   142→   142→    const value = (input as unknown as Record<string, unknown>)[inputKey]
+   143→   143→    data[inputKey] = value ?? null
+   144→   144→  }
+   145→   145→
+   146→   146→  // --- Department / Category (resolved by hierarchy in rowToProductInput) ---
+   147→   147→  if (mappedTargets.has('department')) {
+   148→   148→    data.departmentId = input.departmentId ?? null
+   149→   149→  }
+   150→   150→  if (mappedTargets.has('category')) {
+   151→   151→    data.categoryId = input.categoryId ?? null
+   152→   152→  }
+   153→   153→
+   154→   154→  // --- Multi-value collections (replace when mapped) ---
+   155→   155→  if (mappedTargets.has('keyFeatures')) {
+   156→   156→    pending.replaceFeatures = (input.features ?? []).map((f, i) => ({
+   157→   157→      feature: f.feature,
+   158→   158→      sortOrder: f.sortOrder ?? i,
+   159→   159→    }))
+   160→   160→  }
+   161→   161→  if (mappedTargets.has('specifications')) {
+   162→   162→    pending.replaceSpecifications = (input.specifications ?? []).map((s, i) => ({
+   163→   163→      specification: s.specification,
+   164→   164→      sortOrder: s.sortOrder ?? i,
+   165→   165→    }))
+   166→   166→  }
+   167→   167→  if (mappedTargets.has('applications')) {
+   168→   168→    pending.replaceApplications = (input.applications ?? []).map((a, i) => ({
+   169→   169→      application: a.application,
+   170→   170→      sortOrder: a.sortOrder ?? i,
+   171→   171→    }))
+   172→   172→  }
+   173→   173→  if (mappedTargets.has('colour')) {
+   174→   174→    pending.replaceColors = (input.colors ?? []).map((c) => ({ color: c.color }))
+   175→   175→  }
+   176→   176→  if (mappedTargets.has('material')) {
+   177→   177→    pending.replaceMaterials = (input.materials ?? []).map((m) => ({
+   178→   178→      material: m.material,
+   179→   179→    }))
+   180→   180→  }
+   181→   181→  if (mappedTargets.has('additionalInfo')) {
+   182→   182→    pending.replaceAdditionalInfos = (input.additionalInfos ?? []).map((a) => ({
+   183→   183→      info: a.info,
+   184→   184→    }))
+   185→   185→  }
+   186→   186→  if (mappedTargets.has('photo')) {
+   187→   187→    pending.replaceImages = (input.images ?? []).map((img, i) => ({
+   188→   188→      imageUrl: img.imageUrl,
+   189→   189→      thumbUrl: img.thumbUrl ?? null,
+   190→   190→      isPrimary: img.isPrimary ?? i === 0,
+   191→   191→      sortOrder: img.sortOrder ?? i,
+   192→   192→    }))
+   193→   193→    // Sync the denormalized primary image url as well.
+   194→   194→    data.primaryImageUrl =
+   195→   195→      input.images?.find((i) => i.isPrimary)?.imageUrl ?? input.images?.[0]?.imageUrl ?? null
+   196→   196→  }
+   197→   197→
+   198→   198→  // --- Stock (REPLACE, not increment) ---
+   199→   199→  // If shuwaikhShowroom / shuwaikhBasement are mapped, the new value comes
+   200→   200→  // from the Excel row. Otherwise we keep the existing value. totalWarehouses
+   201→   201→  // is recomputed whenever either stock column changes.
+   202→   202→  const newShowroom = mappedTargets.has('shuwaikhShowroom')
+   203→   203→    ? (input.shuwaikhShowroom ?? 0)
+   204→   204→    : existing.shuwaikhShowroom
+   205→   205→  const newBasement = mappedTargets.has('shuwaikhBasement')
+   206→   206→    ? (input.shuwaikhBasement ?? 0)
+   207→   207→    : existing.shuwaikhBasement
+   208→   208→
+   209→   209→  if (mappedTargets.has('shuwaikhShowroom')) {
+   210→   210→    data.shuwaikhShowroom = newShowroom
+   211→   211→    if (showroomWh) {
+   212→   212→      const delta = newShowroom - existing.shuwaikhShowroom
+   213→   213→      if (delta !== 0) {
+   214→   214→        ledgers.push({
+   215→   215→          productId: existing.id,
+   216→   216→          warehouseId: showroomWh.id,
+   217→   217→          type: 'adjustment',
+   218→   218→          quantityBefore: existing.shuwaikhShowroom,
+   219→   219→          quantityChanged: delta,
+   220→   220→          quantityAfter: newShowroom,
+   221→   221→          reason: 'Excel import update',
+   222→   222→          notes: `Imported from ${fileName}, row ${rowIndex}`,
+   223→   223→          user: 'import',
+   224→   224→        })
+   225→   225→      }
+   226→   226→    }
+   227→   227→  }
+   228→   228→  if (mappedTargets.has('shuwaikhBasement')) {
+   229→   229→    data.shuwaikhBasement = newBasement
+   230→   230→    if (basementWh) {
+   231→   231→      const delta = newBasement - existing.shuwaikhBasement
+   232→   232→      if (delta !== 0) {
+   233→   233→        ledgers.push({
+   234→   234→          productId: existing.id,
+   235→   235→          warehouseId: basementWh.id,
+   236→   236→          type: 'adjustment',
+   237→   237→          quantityBefore: existing.shuwaikhBasement,
+   238→   238→          quantityChanged: delta,
+   239→   239→          quantityAfter: newBasement,
+   240→   240→          reason: 'Excel import update',
+   241→   241→          notes: `Imported from ${fileName}, row ${rowIndex}`,
+   242→   242→          user: 'import',
+   243→   243→        })
+   244→   244→      }
+   245→   245→    }
+   246→   246→  }
+   247→   247→  if (
+   248→   248→    mappedTargets.has('shuwaikhShowroom') ||
+   249→   249→    mappedTargets.has('shuwaikhBasement') ||
+   250→   250→    mappedTargets.has('totalWarehouses')
+   251→   251→  ) {
+   252→   252→    // Prefer the explicit totalWarehouses value from Excel if mapped;
+   253→   253→    // otherwise recompute from showroom + basement.
+   254→   254→    data.totalWarehouses = mappedTargets.has('totalWarehouses')
+   255→   255→      ? (input.totalWarehouses ?? newShowroom + newBasement)
+   256→   256→      : newShowroom + newBasement
+   257→   257→  }
+   258→   258→
+   259→   259→  return pending
+   260→   260→}
+   261→   261→
+   262→   262→/** Translate a ProductInput into the `data` payload for `db.product.create`. */
+   263→   263→function buildCreateData(input: ProductInput) {
+   264→   264→  return {
+   265→   265→    sr: input.sr ?? null,
+   266→   266→    productName: input.productName,
+   267→   267→    productOverview: input.productOverview ?? null,
+   268→   268→    shortDescription: input.shortDescription ?? null,
+   269→   269→    exceedEnglishDescription: input.exceedEnglishDescription ?? null,
+   270→   270→    exceedArabicDescription: input.exceedArabicDescription ?? null,
+   271→   271→    ndNumber: input.ndNumber ?? null,
+   272→   272→    barcode: input.barcode ?? null,
+   273→   273→    length: input.length ?? null,
+   274→   274→    width: input.width ?? null,
+   275→   275→    height: input.height ?? null,
+   276→   276→    diameter: input.diameter ?? null,
+   277→   277→    volume: input.volume ?? null,
+   278→   278→    madeIn: input.madeIn ?? null,
+   279→   279→    pcs: input.pcs ?? null,
+   280→   280→    price: input.price ?? null,
+   281→   281→    itemCode: input.itemCode ?? null,
+   282→   282→    shuwaikhShowroom: input.shuwaikhShowroom ?? 0,
+   283→   283→    shuwaikhBasement: input.shuwaikhBasement ?? 0,
+   284→   284→    totalWarehouses: input.totalWarehouses ?? 0,
+   285→   285→    primaryImageUrl:
+   286→   286→      input.images?.find((i) => i.isPrimary)?.imageUrl ?? input.images?.[0]?.imageUrl ?? null,
+   287→   287→    departmentId: input.departmentId ?? null,
+   288→   288→    categoryId: input.categoryId ?? null,
+   289→   289→    features: input.features?.length
+   290→   290→      ? {
+   291→   291→          create: input.features.map((f, i) => ({
+   292→   292→            feature: f.feature,
+   293→   293→            sortOrder: f.sortOrder ?? i,
+   294→   294→          })),
+   295→   295→        }
+   296→   296→      : undefined,
+   297→   297→    specifications: input.specifications?.length
+   298→   298→      ? {
+   299→   299→          create: input.specifications.map((s, i) => ({
+   300→   300→            specification: s.specification,
+   301→   301→            sortOrder: s.sortOrder ?? i,
+   302→   302→          })),
+   303→   303→        }
+   304→   304→      : undefined,
+   305→   305→    applications: input.applications?.length
+   306→   306→      ? {
+   307→   307→          create: input.applications.map((a, i) => ({
+   308→   308→            application: a.application,
+   309→   309→            sortOrder: a.sortOrder ?? i,
+   310→   310→          })),
+   311→   311→        }
+   312→   312→      : undefined,
+   313→   313→    colors: input.colors?.length
+   314→   314→      ? { create: input.colors.map((c) => ({ color: c.color })) }
+   315→   315→      : undefined,
+   316→   316→    materials: input.materials?.length
+   317→   317→      ? { create: input.materials.map((m) => ({ material: m.material })) }
+   318→   318→      : undefined,
+   319→   319→    additionalInfos: input.additionalInfos?.length
+   320→   320→      ? { create: input.additionalInfos.map((a) => ({ info: a.info })) }
+   321→   321→      : undefined,
+   322→   322→    images: input.images?.length
+   323→   323→      ? {
+   324→   324→          create: input.images.map((img, i) => ({
+   325→   325→            imageUrl: img.imageUrl,
+   326→   326→            thumbUrl: img.thumbUrl ?? null,
+   327→   327→            isPrimary: img.isPrimary ?? i === 0,
+   328→   328→            sortOrder: img.sortOrder ?? i,
+   329→   329→          })),
+   330→   330→        }
+   331→   331→      : undefined,
+   332→   332→  }
+   333→   333→}
+   334→   334→
+   335→   335→export async function POST(req: NextRequest) {
+   336→   336→  const form = await req.formData()
+   337→   337→  const file = form.get('file')
+   338→   338→  if (!(file instanceof File)) {
+   339→   339→    return NextResponse.json({ error: 'No file uploaded' }, { status: 400 })
+   340→   340→  }
+   341→   341→
+   342→   342→  const mappingRaw = form.get('mapping')
+   343→   343→  let mapping: ColumnMapping[] = []
+   344→   344→  if (typeof mappingRaw === 'string') {
+   345→   345→    try {
+   346→   346→      mapping = JSON.parse(mappingRaw) as ColumnMapping[]
+   347→   347→    } catch {
+   348→   348→      return NextResponse.json({ error: 'Invalid mapping JSON' }, { status: 400 })
+   349→   349→    }
+   350→   350→  }
+   351→   351→  const skipErrors = form.get('skipErrors') === 'true'
+   352→   352→
+   353→   353→  // Parse + validate mode + matchBy.
+   354→   354→  const rawMode = (form.get('mode') as string | null) ?? 'create'
+   355→   355→  const mode: ImportMode = ALLOWED_MODES.includes(rawMode as ImportMode)
+   356→   356→    ? (rawMode as ImportMode)
+   357→   357→    : 'create'
+   358→   358→  const rawMatchBy = (form.get('matchBy') as string | null) ?? 'barcode'
+   359→   359→  const matchBy: ImportMatchBy = ALLOWED_MATCH_BY.includes(rawMatchBy as ImportMatchBy)
+   360→   360→    ? (rawMatchBy as ImportMatchBy)
+   361→   361→    : 'barcode'
+   362→   362→
+   363→   363→  const includesUpdate = mode === 'update' || mode === 'upsert'
+   364→   364→  const includesCreate = mode === 'create' || mode === 'upsert'
+   365→   365→
+   366→   366→  try {
+   367→   367→    const buffer = await file.arrayBuffer()
+   368→   368→    const { columns, rows } = readWorkbook(buffer)
+   369→   369→    if (rows.length === 0) {
+   370→   370→      return NextResponse.json({ error: 'No rows found in file' }, { status: 400 })
+   371→   371→    }
+   372→   372→    // Fall back to auto-detected mappings when the caller didn't supply any.
+   373→   373→    if (mapping.length === 0) {
+   374→   374→      mapping = suggestMappings(columns)
+   375→   375→    }
+   376→   376→
+   377→   377→    // Set of target fields that are actually mapped by at least one column.
+   378→   378→    // Used by `buildUpdate` to decide which fields to write.
+   379→   379→    const mappedTargets = new Set(
+   380→   380→      mapping.filter((m) => m.targetField).map((m) => m.targetField as string),
+   381→   381→    )
+   382→   382→
+   383→   383→    // --- Preload existing data ---
+   384→   384→    //
+   385→   385→    // For create + upsert modes we preload barcode → productId and
+   386→   386→    // itemCode → productId maps so the create branch can detect both
+   387→   387→    // within-file duplicates and conflicts against DB rows.
+   388→   388→    //
+   389→   389→    // For update + upsert modes we also preload the matchBy index so we can
+   390→   390→    // resolve each Excel row to an existing product in O(1).
+   391→   391→    const barcodes = new Set<string>()
+   392→   392→    const itemCodes = new Set<string>()
+   393→   393→    const existingByMatchBy = new Map<string, ExistingProduct>()
+   394→   394→
+   395→   395→    if (includesCreate) {
+   396→   396→      const existing = await db.product.findMany({
+   397→   397→        select: { barcode: true, itemCode: true },
+   398→   398→      })
+   399→   399→      for (const p of existing) {
+   400→   400→        if (p.barcode) barcodes.add(p.barcode.toLowerCase())
+   401→   401→        if (p.itemCode) itemCodes.add(p.itemCode.toLowerCase())
+   402→   402→      }
+   403→   403→    }
+   404→   404→
+   405→   405→    if (includesUpdate) {
+   406→   406→      const matchField = matchBy
+   407→   407→      const whereClause =
+   408→   408→        matchField === 'ndNumber'
+   409→   409→          ? { ndNumber: { not: null } }
+   410→   410→          : matchField === 'barcode'
+   411→   411→            ? { barcode: { not: null } }
+   412→   412→            : { itemCode: { not: null } }
+   413→   413→      const products = await db.product.findMany({
+   414→   414→        where: whereClause,
+   415→   415→        select: {
+   416→   416→          id: true,
+   417→   417→          ndNumber: true,
+   418→   418→          barcode: true,
+   419→   419→          itemCode: true,
+   420→   420→          shuwaikhShowroom: true,
+   421→   421→          shuwaikhBasement: true,
+   422→   422→        },
+   423→   423→      })
+   424→   424→      for (const p of products) {
+   425→   425→        const key =
+   426→   426→          matchField === 'ndNumber'
+   427→   427→            ? p.ndNumber
+   428→   428→            : matchField === 'barcode'
+   429→   429→              ? p.barcode
+   430→   430→              : p.itemCode
+   431→   431→        if (key && !existingByMatchBy.has(key.toLowerCase())) {
+   432→   432→          existingByMatchBy.set(key.toLowerCase(), p)
+   433→   433→        }
+   434→   434→      }
+   435→   435→    }
+   436→   436→
+   437→   437→    // Resolve the Showroom + Basement warehouses once so each stock update
+   438→   438→    // can write a ledger entry without an extra DB hit.
+   439→   439→    let showroomWh: { id: string } | null = null
+   440→   440→    let basementWh: { id: string } | null = null
+   441→   441→    if (includesUpdate) {
+   442→   442→      ;[showroomWh, basementWh] = await Promise.all([
+   443→   443→        db.warehouse.findFirst({ where: { code: 'SHOWROOM' } }),
+   444→   444→        db.warehouse.findFirst({ where: { code: 'BASEMENT' } }),
+   445→   445→      ])
+   446→   446→    }
+   447→   447→
+   448→   448→    // Preload the Department → Category hierarchy so each row can be
+   449→   449→    // resolved + validated in O(1) without extra DB hits.
+   450→   450→    const allDepartments = await db.department.findMany({
+   451→   451→      include: { categories: { select: { id: true, name: true } } },
+   452→   452→    })
+   453→   453→    const deptByName = new Map<
+   454→   454→      string,
+   455→   455→      { id: string; name: string; categories: Map<string, string> }
+   456→   456→    >()
+   457→   457→    for (const d of allDepartments) {
+   458→   458→      const cats = new Map<string, string>()
+   459→   459→      for (const c of d.categories) cats.set(c.name.toLowerCase(), c.id)
+   460→   460→      deptByName.set(d.name.toLowerCase(), { id: d.id, name: d.name, categories: cats })
+   461→   461→    }
+   462→   462→    const hierarchy = {
+   463→   463→      resolve(deptName: string | null, catName: string | null) {
+   464→   464→        if (!deptName && !catName) return { departmentId: null, categoryId: null }
+   465→   465→        if (!deptName) {
+   466→   466→          return {
+   467→   467→            departmentId: null,
+   468→   468→            categoryId: null,
+   469→   469→            error: 'Department is required when Category is provided',
+   470→   470→          }
+   471→   471→        }
+   472→   472→        const dept = deptByName.get(deptName.toLowerCase())
+   473→   473→        if (!dept) {
+   474→   474→          return {
+   475→   475→            departmentId: null,
+   476→   476→            categoryId: null,
+   477→   477→            error: `Department "${deptName}" not found`,
+   478→   478→          }
+   479→   479→        }
+   480→   480→        if (!catName) return { departmentId: dept.id, categoryId: null }
+   481→   481→        const catId = dept.categories.get(catName.toLowerCase())
+   482→   482→        if (!catId) {
+   483→   483→          return {
+   484→   484→            departmentId: dept.id,
+   485→   485→            categoryId: null,
+   486→   486→            error: `Category "${catName}" not found in department "${dept.name}"`,
+   487→   487→          }
+   488→   488→        }
+   489→   489→        return { departmentId: dept.id, categoryId: catId }
+   490→   490→      },
+   491→   491→    }
+   492→   492→
+   493→   493→    let imported = 0
+   494→   494→    let updated = 0
+   495→   495→    let skipped = 0
+   496→   496→    const errorDetails: { rowIndex: number; message: string }[] = []
+   497→   497→    const pendingCreates: ProductInput[] = []
+   498→   498→    const pendingUpdates: PendingUpdate[] = []
+   499→   499→    // Within-file duplicate detection for the matchBy field (update/upsert).
+   500→   500→    const seenMatchByInFile = new Set<string>()
+   501→   501→
+   502→   502→    const abort = (): NextResponse => {
+   503→   503→      const body: ImportResultResponse = {
+   504→   504→        imported,
+   505→   505→        updated,
+   506→   506→        skipped,
+   507→   507→        errors: errorDetails.length,
+   508→   508→        totalRows: rows.length,
+   509→   509→        mode,
+   510→   510→        matchBy,
+   511→   511→        errorDetails,
+   512→   512→        importLogId: '',
+   513→   513→      }
+   514→   514→      return NextResponse.json(body, { status: 422 })
+   515→   515→    }
+   516→   516→
+   517→   517→    const flush = async () => {
+   518→   518→      if (pendingCreates.length === 0 && pendingUpdates.length === 0) return
+   519→   519→      const creates = pendingCreates.splice(0, pendingCreates.length)
+   520→   520→      const updates = pendingUpdates.splice(0, pendingUpdates.length)
+   521→   521→
+   522→   522→      await db.$transaction(
+   523→   523→        async (tx) => {
+   524→   524→          for (const input of creates) {
+   525→   525→            await tx.product.create({ data: buildCreateData(input) })
+   526→   526→          }
+   527→   527→
+   528→   528→          for (const u of updates) {
+   529→   529→            // Replace child collections first (deleteMany + createMany) so
+   530→   530→            // the subsequent product.update only touches scalar fields.
+   531→   531→            if (u.replaceFeatures !== undefined) {
+   532→   532→              await tx.productFeature.deleteMany({ where: { productId: u.id } })
+   533→   533→              if (u.replaceFeatures.length > 0) {
+   534→   534→                await tx.productFeature.createMany({
+   535→   535→                  data: u.replaceFeatures.map((f) => ({
+   536→   536→                    productId: u.id,
+   537→   537→                    feature: f.feature,
+   538→   538→                    sortOrder: f.sortOrder,
+   539→   539→                  })),
+   540→   540→                })
+   541→   541→              }
+   542→   542→            }
+   543→   543→            if (u.replaceSpecifications !== undefined) {
+   544→   544→              await tx.productSpecification.deleteMany({ where: { productId: u.id } })
+   545→   545→              if (u.replaceSpecifications.length > 0) {
+   546→   546→                await tx.productSpecification.createMany({
+   547→   547→                  data: u.replaceSpecifications.map((s) => ({
+   548→   548→                    productId: u.id,
+   549→   549→                    specification: s.specification,
+   550→   550→                    sortOrder: s.sortOrder,
+   551→   551→                  })),
+   552→   552→                })
+   553→   553→              }
+   554→   554→            }
+   555→   555→            if (u.replaceApplications !== undefined) {
+   556→   556→              await tx.productApplication.deleteMany({ where: { productId: u.id } })
+   557→   557→              if (u.replaceApplications.length > 0) {
+   558→   558→                await tx.productApplication.createMany({
+   559→   559→                  data: u.replaceApplications.map((a) => ({
+   560→   560→                    productId: u.id,
+   561→   561→                    application: a.application,
+   562→   562→                    sortOrder: a.sortOrder,
+   563→   563→                  })),
+   564→   564→                })
+   565→   565→              }
+   566→   566→            }
+   567→   567→            if (u.replaceColors !== undefined) {
+   568→   568→              await tx.productColor.deleteMany({ where: { productId: u.id } })
+   569→   569→              if (u.replaceColors.length > 0) {
+   570→   570→                await tx.productColor.createMany({
+   571→   571→                  data: u.replaceColors.map((c) => ({
+   572→   572→                    productId: u.id,
+   573→   573→                    color: c.color,
+   574→   574→                  })),
+   575→   575→                })
+   576→   576→              }
+   577→   577→            }
+   578→   578→            if (u.replaceMaterials !== undefined) {
+   579→   579→              await tx.productMaterial.deleteMany({ where: { productId: u.id } })
+   580→   580→              if (u.replaceMaterials.length > 0) {
+   581→   581→                await tx.productMaterial.createMany({
+   582→   582→                  data: u.replaceMaterials.map((m) => ({
+   583→   583→                    productId: u.id,
+   584→   584→                    material: m.material,
+   585→   585→                  })),
+   586→   586→                })
+   587→   587→              }
+   588→   588→            }
+   589→   589→            if (u.replaceAdditionalInfos !== undefined) {
+   590→   590→              await tx.productAdditionalInfo.deleteMany({ where: { productId: u.id } })
+   591→   591→              if (u.replaceAdditionalInfos.length > 0) {
+   592→   592→                await tx.productAdditionalInfo.createMany({
+   593→   593→                  data: u.replaceAdditionalInfos.map((a) => ({
+   594→   594→                    productId: u.id,
+   595→   595→                    info: a.info,
+   596→   596→                  })),
+   597→   597→                })
+   598→   598→              }
+   599→   599→            }
+   600→   600→            if (u.replaceImages !== undefined) {
+   601→   601→              await tx.productImage.deleteMany({ where: { productId: u.id } })
+   602→   602→              if (u.replaceImages.length > 0) {
+   603→   603→                await tx.productImage.createMany({
+   604→   604→                  data: u.replaceImages.map((img) => ({
+   605→   605→                    productId: u.id,
+   606→   606→                    imageUrl: img.imageUrl,
+   607→   607→                    thumbUrl: img.thumbUrl,
+   608→   608→                    isPrimary: img.isPrimary,
+   609→   609→                    sortOrder: img.sortOrder,
+   610→   610→                  })),
+   611→   611→                })
+   612→   612→              }
+   613→   613→            }
+   614→   614→
+   615→   615→            // Apply the scalar field updates.
+   616→   616→            if (Object.keys(u.data).length > 0) {
+   617→   617→              await tx.product.update({ where: { id: u.id }, data: u.data })
+   618→   618→            }
+   619→   619→
+   620→   620→            // Write ledger rows for stock changes.
+   621→   621→            for (const ledger of u.ledgers) {
+   622→   622→              await tx.inventoryTransaction.create({ data: ledger })
+   623→   623→            }
+   624→   624→          }
+   625→   625→        },
+   626→   626→        { timeout: 120000 },
+   627→   627→      )
+   628→   628→    }
+   629→   629→
+   630→   630→    for (let i = 0; i < rows.length; i++) {
+   631→   631→      const row = rows[i]
+   632→   632→      const rowIndex = i + 2 // header is row 1
+   633→   633→      const validation = validateRow(rowIndex, row, mapping)
+   634→   634→      if (!validation.valid) {
+   635→   635→        errorDetails.push({ rowIndex, message: validation.errors.join('; ') })
+   636→   636→        if (skipErrors) {
+   637→   637→          skipped++
+   638→   638→          continue
+   639→   639→        }
+   640→   640→        return abort()
+   641→   641→      }
+   642→   642→
+   643→   643→      // For update/upsert modes, pass empty uniqueness sets to
+   644→   644→      // `rowToProductInput` so it doesn't generate "already exists" errors
+   645→   645→      // for rows we're about to update. For create mode, pass the real
+   646→   646→      // preloaded sets so duplicate barcodes / itemCodes are caught.
+   647→   647→      const uniqueSets = includesUpdate
+   648→   648→        ? { barcodes: new Set<string>(), itemCodes: new Set<string>() }
+   649→   649→        : { barcodes, itemCodes }
+   650→   650→
+   651→   651→      const { input, errors } = rowToProductInput(validation.data, uniqueSets, {
+   652→   652→        resolve: hierarchy.resolve,
+   653→   653→      })
+   654→   654→      if (errors.length) {
+   655→   655→        errorDetails.push({ rowIndex, message: errors.join('; ') })
+   656→   656→        if (skipErrors) {
+   657→   657→          skipped++
+   658→   658→          continue
+   659→   659→        }
+   660→   660→        return abort()
+   661→   661→      }
+   662→   662→
+   663→   663→      if (includesUpdate) {
+   664→   664→        // --- update / upsert branch ---
+   665→   665→        const matchByValue = getMatchByValue(input, matchBy)
+   666→   666→        if (!matchByValue) {
+   667→   667→          errorDetails.push({
+   668→   668→            rowIndex,
+   669→   669→            message: `${matchBy} is required for ${mode} mode`,
+   670→   670→          })
+   671→   671→          if (skipErrors) {
+   672→   672→            skipped++
+   673→   673→            continue
+   674→   674→          }
+   675→   675→          return abort()
+   676→   676→        }
+   677→   677→        const matchKey = matchByValue.toLowerCase()
+   678→   678→        if (seenMatchByInFile.has(matchKey)) {
+   679→   679→          errorDetails.push({
+   680→   680→            rowIndex,
+   681→   681→            message: `Duplicate ${matchBy} "${matchByValue}" within file (already processed in a previous row)`,
+   682→   682→          })
+   683→   683→          if (skipErrors) {
+   684→   684→            skipped++
+   685→   685→            continue
+   686→   686→          }
+   687→   687→          return abort()
+   688→   688→        }
+   689→   689→        const existingProduct = existingByMatchBy.get(matchKey)
+   690→   690→        if (existingProduct) {
+   691→   691→          // Found → UPDATE.
+   692→   692→          pendingUpdates.push(
+   693→   693→            buildUpdate(
+   694→   694→              input,
+   695→   695→              existingProduct,
+   696→   696→              mappedTargets,
+   697→   697→              rowIndex,
+   698→   698→              file.name,
+   699→   699→              showroomWh,
+   700→   700→              basementWh,
+   701→   701→            ),
+   702→   702→          )
+   703→   703→          updated++
+   704→   704→          seenMatchByInFile.add(matchKey)
+   705→   705→          // Track barcode/itemCode so subsequent create rows in the same
+   706→   706→          // file don't collide with this product's keys.
+   707→   707→          if (input.barcode) barcodes.add(input.barcode.toLowerCase())
+   708→   708→          if (input.itemCode) itemCodes.add(input.itemCode.toLowerCase())
+   709→   709→          if (pendingUpdates.length >= BATCH_SIZE) await flush()
+   710→   710→        } else if (includesCreate) {
+   711→   711→          // Not found + upsert → CREATE.
+   712→   712→          // Enforce barcode/itemCode uniqueness against DB + within-file.
+   713→   713→          if (input.barcode && barcodes.has(input.barcode.toLowerCase())) {
+   714→   714→            errorDetails.push({
+   715→   715→              rowIndex,
+   716→   716→              message: `Barcode "${input.barcode}" already exists`,
+   717→   717→            })
+   718→   718→            if (skipErrors) {
+   719→   719→              skipped++
+   720→   720→              continue
+   721→   721→            }
+   722→   722→            return abort()
+   723→   723→          }
+   724→   724→          if (input.itemCode && itemCodes.has(input.itemCode.toLowerCase())) {
+   725→   725→            errorDetails.push({
+   726→   726→              rowIndex,
+   727→   727→              message: `ItemCode "${input.itemCode}" already exists`,
+   728→   728→            })
+   729→   729→            if (skipErrors) {
+   730→   730→              skipped++
+   731→   731→              continue
+   732→   732→            }
+   733→   733→            return abort()
+   734→   734→          }
+   735→   735→          if (input.barcode) barcodes.add(input.barcode.toLowerCase())
+   736→   736→          if (input.itemCode) itemCodes.add(input.itemCode.toLowerCase())
+   737→   737→          pendingCreates.push(input)
+   738→   738→          imported++
+   739→   739→          seenMatchByInFile.add(matchKey)
+   740→   740→          if (pendingCreates.length >= BATCH_SIZE) await flush()
+   741→   741→        } else {
+   742→   742→          // Not found + update-only → error.
+   743→   743→          errorDetails.push({
+   744→   744→            rowIndex,
+   745→   745→            message: `Product not found for ${matchBy} "${matchByValue}"`,
+   746→   746→          })
+   747→   747→          if (skipErrors) {
+   748→   748→            skipped++
+   749→   749→            continue
+   750→   750→          }
+   751→   751→          return abort()
+   752→   752→        }
+   753→   753→      } else {
+   754→   754→        // --- create-only branch (existing behaviour) ---
+   755→   755→        // Track newly seen unique keys so duplicates within the same file
+   756→   756→        // are caught.
+   757→   757→        if (input.barcode) barcodes.add(input.barcode.toLowerCase())
+   758→   758→        if (input.itemCode) itemCodes.add(input.itemCode.toLowerCase())
+   759→   759→        pendingCreates.push(input)
+   760→   760→        imported++
+   761→   761→        if (pendingCreates.length >= BATCH_SIZE) await flush()
+   762→   762→      }
+   763→   763→    }
+   764→   764→    await flush()
+   765→   765→
+   766→   766→    const log = await db.importLog.create({
+   767→   767→      data: {
+   768→   768→        fileName: file.name,
+   769→   769→        totalRows: rows.length,
+   770→   770→        imported,
+   771→   771→        updated,
+   772→   772→        skipped,
+   773→   773→        errors: errorDetails.length,
+   774→   774→        mode,
+   775→   775→        matchBy,
+   776→   776→        status: errorDetails.length > 0 && !skipErrors ? 'failed' : 'completed',
+   777→   777→      },
+   778→   778→    })
+   779→   779→
+   780→   780→    const body: ImportResultResponse = {
+   781→   781→      imported,
+   782→   782→      updated,
+   783→   783→      skipped,
+   784→   784→      errors: errorDetails.length,
+   785→   785→      totalRows: rows.length,
+   786→   786→      mode,
+   787→   787→      matchBy,
+   788→   788→      errorDetails: errorDetails.slice(0, 200),
+   789→   789→      importLogId: log.id,
+   790→   790→    }
+   791→   791→    return NextResponse.json(body)
+   792→   792→  } catch (err) {
+   793→   793→    const message = err instanceof Error ? err.message : 'Import failed'
+   794→   794→    return NextResponse.json({ error: message }, { status: 500 })
+   795→   795→  }
+   796→   796→}
+   797→   797→

@@ -2,19 +2,19 @@ import { NextRequest, NextResponse } from 'next/server'
 import { recordTransaction } from '@/lib/inventory'
 
 // POST /api/inventory/adjust
-//   Records a manual inventory adjustment (correction, damage write-off, or
-//   customer return) against a single product + warehouse.  All stock
-//   mutations go through `recordTransaction`, which writes the immutable
-//   ledger row first and then upserts VariantInventory.
+//   Records a manual inventory movement against a single product + warehouse.
+//   All stock mutations go through `recordTransaction`, which writes the
+//   immutable ledger row first and then upserts VariantInventory.
 //
 //   Body:
 //     productId        required
 //     variantId?       optional; defaults to first active variant of the product
 //     warehouseId      required
-//     type             'adjustment' | 'damage' | 'return'
+//     type             'stock-in' | 'adjustment' | 'damage' | 'return'
 //     quantityChanged  signed integer (negative for damage/loss, positive for
-//                      return/correction).  Cannot be 0.
+//                      arrival/correction/return).  Cannot be 0.
 //     reason           required (free text — what happened)
+//     referenceNumber? optional (e.g. supplier invoice #, PO #)
 //     notes?           optional extra context
 //     user?            optional actor name (defaults to 'system')
 export async function POST(req: NextRequest) {
@@ -25,6 +25,7 @@ export async function POST(req: NextRequest) {
     type?: string
     quantityChanged?: number
     reason?: string
+    referenceNumber?: string
     notes?: string
     user?: string
   }
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'warehouseId is required' }, { status: 400 })
   }
 
-  const allowedTypes = ['adjustment', 'damage', 'return']
+  const allowedTypes = ['stock-in', 'adjustment', 'damage', 'return']
   const type = body.type ?? 'adjustment'
   if (!allowedTypes.includes(type)) {
     return NextResponse.json(
@@ -63,9 +64,10 @@ export async function POST(req: NextRequest) {
       productId: body.productId,
       variantId: body.variantId ?? null,
       warehouseId: body.warehouseId,
-      type: type as 'adjustment' | 'damage' | 'return',
+      type: type as 'stock-in' | 'adjustment' | 'damage' | 'return',
       quantityChanged: Math.trunc(qty),
       reason,
+      referenceNumber: body.referenceNumber?.trim() || undefined,
       notes: body.notes?.trim() || undefined,
       user: body.user?.trim() || 'admin',
     })

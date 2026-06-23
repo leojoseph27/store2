@@ -42,6 +42,8 @@ export async function GET(req: NextRequest) {
       // public website.  This is the single source of truth for storefront
       // visibility.
       { isVisible: true },
+      // Discontinued products are also invisible on the website.
+      { isDiscontinued: false },
     ],
   }
   if (search) {

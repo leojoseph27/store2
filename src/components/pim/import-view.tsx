@@ -13,11 +13,15 @@ import {
   ArrowRight,
   RefreshCw,
   Table2,
+  RefreshCcwDot,
+  ArrowLeftRight,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/lib/api-client'
 import type {
   ColumnMapping,
+  ImportMatchBy,
+  ImportMode,
   ImportPreviewResponse,
   ImportResultResponse,
 } from '@/lib/types'
@@ -46,14 +50,52 @@ import { cn } from '@/lib/utils'
 
 type Stage = 'idle' | 'parsing' | 'preview' | 'importing' | 'done'
 
+type SummaryTone = 'neutral' | 'emerald' | 'amber' | 'rose' | 'sky' | 'violet'
+
+const MODE_OPTIONS: {
+  value: ImportMode
+  label: string
+  description: string
+  icon: React.ComponentType<{ className?: string }>
+}[] = [
+  {
+    value: 'create',
+    label: 'Create new products only',
+    description: 'Skip or error on duplicates. Existing products are left untouched.',
+    icon: UploadCloud,
+  },
+  {
+    value: 'update',
+    label: 'Update existing products only',
+    description: 'Match by the selected key. Rows with no match are skipped or errored.',
+    icon: RefreshCcwDot,
+  },
+  {
+    value: 'upsert',
+    label: 'Upsert (create + update)',
+    description: 'Create new products AND update existing ones in a single pass.',
+    icon: ArrowLeftRight,
+  },
+]
+
+const MATCH_BY_OPTIONS: { value: ImportMatchBy; label: string }[] = [
+  { value: 'barcode', label: 'Barcode' },
+  { value: 'ndNumber', label: 'ND Number' },
+  { value: 'itemCode', label: 'Item Code' },
+]
+
 export function ImportView() {
   const [stage, setStage] = useState<Stage>('idle')
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null)
   const [mapping, setMapping] = useState<ColumnMapping[]>([])
   const [skipErrors, setSkipErrors] = useState(true)
+  const [mode, setMode] = useState<ImportMode>('create')
+  const [matchBy, setMatchBy] = useState<ImportMatchBy>('barcode')
   const [result, setResult] = useState<ImportResultResponse | null>(null)
   const bumpList = useApp((s) => s.bumpList)
+
+  const showUpdateWarning = mode === 'update' || mode === 'upsert'
 
   const onDrop = useCallback(async (accepted: File[]) => {
     const f = accepted[0]
@@ -86,14 +128,18 @@ export function ImportView() {
     if (!file) return
     setStage('importing')
     try {
-      const r = await api.runImport(file, mapping, skipErrors)
+      const r = await api.runImport(file, mapping, skipErrors, { mode, matchBy })
       setResult(r)
       setStage('done')
       bumpList()
       if (r.errors > 0 && !skipErrors) {
         toast.error(`Import stopped: ${r.errors} error(s)`)
       } else {
-        toast.success(`Imported ${r.imported} product(s)`)
+        const parts: string[] = []
+        if (r.imported > 0) parts.push(`Imported ${r.imported}`)
+        if (r.updated > 0) parts.push(`Updated ${r.updated}`)
+        if (parts.length === 0) parts.push('No changes')
+        toast.success(parts.join(' · '))
       }
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : 'Import failed')
@@ -108,6 +154,14 @@ export function ImportView() {
     setResult(null)
     setStage('idle')
   }
+
+  const importButtonLabel = (() => {
+    if (stage === 'importing') return 'Importing…'
+    const n = preview?.totalRows.toLocaleString() ?? ''
+    if (mode === 'update') return `Update ${n} rows`
+    if (mode === 'upsert') return `Upsert ${n} rows`
+    return `Import ${n} rows`
+  })()
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-5">
@@ -189,7 +243,7 @@ export function ImportView() {
                   </Button>
                   <Button size="sm" onClick={runImport} disabled={stage === 'importing'} className="gap-1.5">
                     {stage === 'importing' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRight className="h-3.5 w-3.5" />}
-                    {stage === 'importing' ? 'Importing…' : `Import ${preview.totalRows.toLocaleString()} rows`}
+                    {importButtonLabel}
                   </Button>
                 </div>
               </div>
@@ -250,6 +304,89 @@ export function ImportView() {
                     </TableBody>
                   </Table>
                 </div>
+              </div>
+
+              {/* Import mode + match-by */}
+              <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
+                <div>
+                  <h4 className="text-sm font-semibold">Import mode</h4>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Choose how the importer should handle rows whose match key already exists in the database.
+                  </p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  {MODE_OPTIONS.map((opt) => {
+                    const selected = mode === opt.value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setMode(opt.value)}
+                        disabled={stage === 'importing'}
+                        className={cn(
+                          'flex items-start gap-3 rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+                          selected
+                            ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
+                            : 'border-muted-foreground/20 hover:border-muted-foreground/40',
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            'flex h-8 w-8 shrink-0 items-center justify-center rounded-md',
+                            selected
+                              ? 'bg-primary text-primary-foreground'
+                              : 'bg-muted text-muted-foreground',
+                          )}
+                        >
+                          <opt.icon className="h-4 w-4" />
+                        </div>
+                        <div className="flex-1">
+                          <p className="text-sm font-medium">{opt.label}</p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">{opt.description}</p>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-muted-foreground">Match by</label>
+                    <Select
+                      value={matchBy}
+                      onValueChange={(v) => setMatchBy(v as ImportMatchBy)}
+                      disabled={stage === 'importing' || mode === 'create'}
+                    >
+                      <SelectTrigger className="h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {MATCH_BY_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      {mode === 'create'
+                        ? 'Match-by is only used in Update / Upsert mode.'
+                        : `Existing products are matched by ${MATCH_BY_OPTIONS.find((o) => o.value === matchBy)?.label ?? matchBy}.`}
+                    </p>
+                  </div>
+                </div>
+
+                {showUpdateWarning ? (
+                  <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-950/40">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <p className="text-amber-800 dark:text-amber-300">
+                      <span className="font-semibold">
+                        Update mode will overwrite matching products’ fields with Excel values.
+                      </span>{' '}
+                      Stock will be replaced (not incremented). This cannot be undone.
+                    </p>
+                  </div>
+                ) : null}
               </div>
 
               {/* Options */}
@@ -316,12 +453,20 @@ export function ImportView() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <CheckCircle2 className="h-5 w-5 text-emerald-500" />
-              Import complete
+              {result.mode === 'update'
+                ? 'Update complete'
+                : result.mode === 'upsert'
+                  ? 'Upsert complete'
+                  : 'Import complete'}
+              <Badge variant="outline" className="ml-1 text-xs font-normal text-muted-foreground">
+                {result.mode} · match by {result.matchBy}
+              </Badge>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
               <SummaryStat label="Imported" value={result.imported} icon={CheckCircle2} tone="emerald" />
+              <SummaryStat label="Updated" value={result.updated} icon={RefreshCcwDot} tone="violet" />
               <SummaryStat label="Skipped" value={result.skipped} icon={AlertTriangle} tone="amber" />
               <SummaryStat label="Errors" value={result.errors} icon={XCircle} tone="rose" />
               <SummaryStat label="Total rows" value={result.totalRows} icon={Table2} tone="neutral" />
@@ -399,14 +544,15 @@ function SummaryStat({
   label: string
   value: number
   icon: React.ComponentType<{ className?: string }>
-  tone: 'neutral' | 'emerald' | 'amber' | 'rose' | 'sky'
+  tone: SummaryTone
 }) {
-  const tones: Record<string, string> = {
+  const tones: Record<SummaryTone, string> = {
     neutral: 'bg-muted text-muted-foreground',
     emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400',
     amber: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400',
     rose: 'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400',
     sky: 'bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-400',
+    violet: 'bg-violet-50 text-violet-600 dark:bg-violet-950 dark:text-violet-400',
   }
   return (
     <div className="flex items-center gap-3 rounded-lg border p-3">

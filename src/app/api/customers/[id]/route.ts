@@ -66,6 +66,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
     riskReason?: string | null
     riskEvidence?: string | null
     riskNotes?: string | null
+    notes?: string | null
   }
 
   const data: Record<string, unknown> = {}
@@ -104,6 +105,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
   if (input.riskReason !== undefined) data.riskReason = input.riskReason?.trim() || null
   if (input.riskEvidence !== undefined) data.riskEvidence = input.riskEvidence?.trim() || null
   if (input.riskNotes !== undefined) data.riskNotes = input.riskNotes?.trim() || null
+  if (input.notes !== undefined) data.notes = input.notes?.trim() || null
 
   try {
     const updated = await db.customer.update({

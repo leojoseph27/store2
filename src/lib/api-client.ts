@@ -8,6 +8,8 @@ import type {
   CategoryInput,
   Department,
   DepartmentInput,
+  ImportMatchBy,
+  ImportMode,
   ImportPreviewResponse,
   ImportResultResponse,
   Product,
@@ -265,48 +267,9 @@ export const api = {
     return fetch(`/api/brands/${id}`, { method: 'DELETE' }).then(handle)
   },
 
-  // ----- warehouses -----
+  // ----- warehouses (read-only; Showroom + Basement are fixed locations) -----
   listWarehouses(withInactive = false): Promise<{ data: Warehouse[] }> {
     return fetch(`/api/warehouses${withInactive ? '?withInactive=true' : ''}`).then(handle)
-  },
-  createWarehouse(input: WarehouseInput): Promise<Warehouse> {
-    return fetch('/api/warehouses', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    }).then(handle)
-  },
-  updateWarehouse(id: string, input: Partial<WarehouseInput>): Promise<Warehouse> {
-    return fetch(`/api/warehouses/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    }).then(handle)
-  },
-  deleteWarehouse(id: string): Promise<{ success: boolean }> {
-    return fetch(`/api/warehouses/${id}`, { method: 'DELETE' }).then(handle)
-  },
-
-  // ----- suppliers -----
-  listSuppliers(withInactive = false): Promise<{ data: Supplier[] }> {
-    return fetch(`/api/suppliers${withInactive ? '?withInactive=true' : ''}`).then(handle)
-  },
-  createSupplier(input: SupplierInput): Promise<Supplier> {
-    return fetch('/api/suppliers', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    }).then(handle)
-  },
-  updateSupplier(id: string, input: Partial<SupplierInput>): Promise<Supplier> {
-    return fetch(`/api/suppliers/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
-    }).then(handle)
-  },
-  deleteSupplier(id: string): Promise<{ success: boolean }> {
-    return fetch(`/api/suppliers/${id}`, { method: 'DELETE' }).then(handle)
   },
 
   // ----- inventory operations (ledger, adjustments, transfers, dashboard) -----
@@ -336,6 +299,7 @@ export const api = {
     type: string
     quantityChanged: number
     reason: string
+    referenceNumber?: string
     notes?: string
     user?: string
   }): Promise<{
@@ -390,42 +354,101 @@ export const api = {
     return fetch('/api/inventory/dashboard').then(handle)
   },
 
-  // ----- purchase orders -----
-  listPurchaseOrders(status?: string): Promise<{ data: PurchaseOrder[] }> {
-    return fetch(`/api/purchase-orders${qs({ status })}`).then(handle)
+  // ----- returns -----
+  listReturns(params?: {
+    status?: string
+    orderId?: string
+    customerId?: string
+    search?: string
+    page?: number
+    pageSize?: number
+  }): Promise<{ data: unknown[]; total: number; page: number; pageSize: number }> {
+    return fetch(`/api/returns${qs(params as Record<string, unknown>)}`).then(handle)
   },
-  getPurchaseOrder(id: string): Promise<PurchaseOrder> {
-    return fetch(`/api/purchase-orders/${id}`).then(handle)
+  getReturn(id: string): Promise<unknown> {
+    return fetch(`/api/returns/${id}`).then(handle)
   },
-  createPurchaseOrder(input: PurchaseOrderInput): Promise<PurchaseOrder> {
-    return fetch('/api/purchase-orders', {
+  createReturn(input: {
+    orderId: string
+    reason: string
+    notes?: string | null
+    items: { orderItemId?: string | null; productId?: string | null; productName: string; quantity: number; condition?: string }[]
+  }): Promise<unknown> {
+    return fetch('/api/returns', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     }).then(handle)
   },
-  updatePurchaseOrder(
-    id: string,
-    input: Partial<{ status: string; notes: string; expectedDeliveryDate: string }>,
-  ): Promise<PurchaseOrder> {
-    return fetch(`/api/purchase-orders/${id}`, {
-      method: 'PUT',
+  approveReturn(id: string, notes?: string): Promise<unknown> {
+    return fetch(`/api/returns/${id}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notes }),
+    }).then(handle)
+  },
+  rejectReturn(id: string, rejectionReason: string): Promise<unknown> {
+    return fetch(`/api/returns/${id}/reject`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rejectionReason }),
+    }).then(handle)
+  },
+  receiveReturn(id: string, notes?: string): Promise<unknown> {
+    return fetch(`/api/returns/${id}/receive`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ notes }),
+    }).then(handle)
+  },
+
+  // ----- refunds -----
+  listRefunds(params?: {
+    status?: string
+    orderId?: string
+    customerId?: string
+    search?: string
+    page?: number
+    pageSize?: number
+  }): Promise<{ data: unknown[]; total: number; page: number; pageSize: number }> {
+    return fetch(`/api/refunds${qs(params as Record<string, unknown>)}`).then(handle)
+  },
+  getRefund(id: string): Promise<unknown> {
+    return fetch(`/api/refunds/${id}`).then(handle)
+  },
+  createRefund(input: {
+    orderId: string
+    invoiceId?: string | null
+    customerId: string
+    amount: number
+    reason: string
+    notes?: string | null
+  }): Promise<unknown> {
+    return fetch('/api/refunds', {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     }).then(handle)
   },
-  deletePurchaseOrder(id: string): Promise<{ success: boolean }> {
-    return fetch(`/api/purchase-orders/${id}`, { method: 'DELETE' }).then(handle)
-  },
-  receivePurchaseOrder(
-    id: string,
-    warehouseId: string,
-    items: { itemId: string; receiveQty: number }[],
-  ): Promise<PurchaseOrder> {
-    return fetch(`/api/purchase-orders/${id}/receive`, {
+  approveRefund(id: string, notes?: string): Promise<unknown> {
+    return fetch(`/api/refunds/${id}/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ warehouseId, items }),
+      body: JSON.stringify({ notes }),
+    }).then(handle)
+  },
+  rejectRefund(id: string, rejectionReason: string): Promise<unknown> {
+    return fetch(`/api/refunds/${id}/reject`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rejectionReason }),
+    }).then(handle)
+  },
+  issueRefund(id: string, method: string, notes?: string): Promise<unknown> {
+    return fetch(`/api/refunds/${id}/issue`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ method, notes }),
     }).then(handle)
   },
 
@@ -439,11 +462,17 @@ export const api = {
     file: File,
     mapping: { excelColumn: string; targetField: string }[],
     skipErrors: boolean,
+    options?: {
+      mode?: ImportMode
+      matchBy?: ImportMatchBy
+    },
   ): Promise<ImportResultResponse> {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('mapping', JSON.stringify(mapping))
     fd.append('skipErrors', skipErrors ? 'true' : 'false')
+    if (options?.mode) fd.append('mode', options.mode)
+    if (options?.matchBy) fd.append('matchBy', options.matchBy)
     return fetch('/api/import/excel', { method: 'POST', body: fd }).then(handle)
   },
   exportUrl(params: {

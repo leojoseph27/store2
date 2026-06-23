@@ -1,0 +1,851 @@
+     1→// Prisma schema for the Product Information Management (PIM) system.
+     2→//
+     3→// The schema is intentionally normalized: multi-value attributes coming from
+     4→// the legacy Excel sheet (features, specifications, applications, colors,
+     5→// materials, additional info, images) live in their own child tables linked
+     6→// to the parent Product. This keeps the master data clean, queryable and
+     7→// ready to scale towards a full e-commerce backend (variants, brands,
+     8→// categories, SEO, tags, etc.).
+     9→
+    10→generator client {
+    11→  provider = "prisma-client-js"
+    12→}
+    13→
+    14→datasource db {
+    15→  provider = "sqlite"
+    16→  url      = env("DATABASE_URL")
+    17→}
+    18→
+    19→model Department {
+    20→  id          String     @id @default(cuid())
+    21→  name        String     @unique
+    22→  slug        String     @unique
+    23→  description String?
+    24→  isActive    Boolean    @default(true)
+    25→  sortOrder   Int        @default(0)
+    26→  createdAt   DateTime   @default(now())
+    27→  updatedAt   DateTime   @updatedAt
+    28→
+    29→  categories Category[]
+    30→  products   Product[]
+    31→}
+    32→
+    33→model Category {
+    34→  id           String   @id @default(cuid())
+    35→  departmentId String
+    36→  name         String
+    37→  slug         String
+    38→  description  String?
+    39→  image        String?
+    40→  isActive     Boolean  @default(true)
+    41→  sortOrder    Int      @default(0)
+    42→  createdAt    DateTime @default(now())
+    43→  updatedAt    DateTime @updatedAt
+    44→
+    45→  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+    46→  products   Product[]
+    47→
+    48→  @@unique([departmentId, slug])
+    49→  @@index([departmentId])
+    50→}
+    51→
+    52→model Product {
+    53→  id                        String   @id @default(cuid())
+    54→  sr                        Int?     @unique
+    55→  productName               String
+    56→  productOverview           String?
+    57→  shortDescription          String?
+    58→  exceedEnglishDescription  String?
+    59→  exceedArabicDescription   String?
+    60→  ndNumber                  String?
+    61→  barcode                   String?  @unique
+    62→  length                    Float?
+    63→  width                     Float?
+    64→  height                    Float?
+    65→  diameter                  Float?
+    66→  volume                    Float?
+    67→  madeIn                    String?
+    68→  pcs                       Int?
+    69→  price                     Float?
+    70→  itemCode                  String?  @unique
+    71→  shuwaikhShowroom          Int      @default(0)
+    72→  shuwaikhBasement          Int      @default(0)
+    73→  totalWarehouses           Int      @default(0)
+    74→  lowStockThreshold         Int      @default(10)
+    75→  isVisible                 Boolean  @default(true)
+    76→  // Discontinued products are invisible on the website AND hidden from
+    77→  // internal lists by default (staff can still find them via a filter).
+    78→  isDiscontinued            Boolean  @default(false)
+    79→  // Keep a denormalized primary image url for fast list rendering.
+    80→  primaryImageUrl           String?
+    81→  // Mandatory hierarchy: every product belongs to one department + category.
+    82→  departmentId              String?
+    83→  categoryId                String?
+    84→  // Brand link (optional — products may not have a brand yet).
+    85→  brandId                   String?
+    86→  // Review workflow status: draft | review | enriched | approved | published | archived
+    87→  status                    String   @default("draft")
+    88→  // SEO fields.
+    89→  slug                      String?
+    90→  metaTitle                 String?
+    91→  metaDescription           String?
+    92→  keywords                  String?
+    93→  canonicalUrl              String?
+    94→  ogTitle                   String?
+    95→  ogDescription             String?
+    96→  ogImage                   String?
+    97→  // Homepage merchandising flags.
+    98→  isFeatured                Boolean  @default(false)
+    99→  isBestSeller              Boolean  @default(false)
+   100→  isNewArrival              Boolean  @default(false)
+   101→  isPromotional             Boolean  @default(false)
+   102→  isClearance               Boolean  @default(false)
+   103→  isRecommended             Boolean  @default(false)
+   104→  createdAt                 DateTime @default(now())
+   105→  updatedAt                 DateTime @updatedAt
+   106→
+   107→  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+   108→  category   Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+   109→  brand      Brand?      @relation(fields: [brandId], references: [id], onDelete: SetNull)
+   110→  features        ProductFeature[]
+   111→  specifications  ProductSpecification[]
+   112→  applications    ProductApplication[]
+   113→  colors          ProductColor[]
+   114→  materials       ProductMaterial[]
+   115→  additionalInfos ProductAdditionalInfo[]
+   116→  images          ProductImage[]
+   117→  variants        ProductVariant[]
+   118→  attributeValues ProductAttributeValue[]
+   119→  inventoryTransactions InventoryTransaction[]
+   120→  relationshipsFrom ProductRelationship[] @relation("FromProduct")
+   121→  relationshipsTo   ProductRelationship[] @relation("ToProduct")
+   122→  purchaseOrderItems PurchaseOrderItem[]
+   123→  orderItems OrderItem[]
+   124→  returnItems ReturnItem[]
+   125→
+   126→  @@index([productName])
+   127→  @@index([ndNumber])
+   128→  @@index([barcode])
+   129→  @@index([itemCode])
+   130→  @@index([departmentId])
+   131→  @@index([categoryId])
+   132→  @@index([brandId])
+   133→  @@index([slug])
+   134→  @@index([status])
+   135→  @@index([isFeatured])
+   136→  @@index([isNewArrival])
+   137→}
+   138→
+   139→model ProductFeature {
+   140→  id        String  @id @default(cuid())
+   141→  productId String
+   142→  feature   String
+   143→  sortOrder Int     @default(0)
+   144→  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+   145→
+   146→  @@index([productId])
+   147→}
+   148→
+   149→model ProductSpecification {
+   150→  id            String  @id @default(cuid())
+   151→  productId     String
+   152→  specification String
+   153→  sortOrder     Int     @default(0)
+   154→  product       Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+   155→
+   156→  @@index([productId])
+   157→}
+   158→
+   159→model ProductApplication {
+   160→  id          String  @id @default(cuid())
+   161→  productId   String
+   162→  application String
+   163→  sortOrder   Int     @default(0)
+   164→  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+   165→
+   166→  @@index([productId])
+   167→}
+   168→
+   169→model ProductColor {
+   170→  id        String  @id @default(cuid())
+   171→  productId String
+   172→  color     String
+   173→  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+   174→
+   175→  @@index([productId])
+   176→}
+   177→
+   178→model ProductMaterial {
+   179→  id        String  @id @default(cuid())
+   180→  productId String
+   181→  material  String
+   182→  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+   183→
+   184→  @@index([productId])
+   185→}
+   186→
+   187→model ProductAdditionalInfo {
+   188→  id        String  @id @default(cuid())
+   189→  productId String
+   190→  info      String
+   191→  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+   192→
+   193→  @@index([productId])
+   194→}
+   195→
+   196→model ProductImage {
+   197→  id        String  @id @default(cuid())
+   198→  productId String
+   199→  imageUrl  String
+   200→  thumbUrl  String?
+   201→  isPrimary Boolean @default(false)
+   202→  sortOrder Int     @default(0)
+   203→  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+   204→
+   205→  @@index([productId])
+   206→}
+   207→
+   208→// Lightweight log of Excel imports for auditability.
+   209→model ImportLog {
+   210→  id          String   @id @default(cuid())
+   211→  fileName    String
+   212→  totalRows   Int
+   213→  imported    Int
+   214→  skipped     Int
+   215→  errors      Int
+   216→  status      String   @default("completed")
+   217→  createdAt   DateTime @default(now())
+   218→}
+   219→
+   220→// Export jobs track every Excel export the operator runs, so the Export
+   221→// Center can show history, progress and let users re-download a file.
+   222→model ExportJob {
+   223→  id            String   @id @default(cuid())
+   224→  mode          String   // standard | catalog | full-catalog | advanced
+   225→  fileName      String
+   226→  fileSize      Int      @default(0)
+   227→  totalProducts Int      @default(0)
+   228→  processed     Int      @default(0)
+   229→  status        String   @default("pending") // pending | running | completed | failed
+   230→  error         String?
+   231→  params        String   // JSON of filters + image options
+   232→  createdAt     DateTime @default(now())
+   233→  completedAt   DateTime?
+   234→}
+   235→
+   236→// ===========================================================================
+   237→// Ecommerce-ready master data models
+   238→// ===========================================================================
+   239→
+   240→// ----- Brand management --------------------------------------------------
+   241→model Brand {
+   242→  id          String   @id @default(cuid())
+   243→  name        String   @unique
+   244→  slug        String   @unique
+   245→  description String?
+   246→  logoUrl     String?
+   247→  country     String?
+   248→  website     String?
+   249→  isActive    Boolean  @default(true)
+   250→  sortOrder   Int      @default(0)
+   251→  createdAt   DateTime @default(now())
+   252→  updatedAt   DateTime @updatedAt
+   253→
+   254→  products Product[]
+   255→
+   256→  @@index([slug])
+   257→}
+   258→
+   259→// ----- Warehouse location system -----------------------------------------
+   260→// Replaces the hardcoded Shuwaikh Showroom / Basement columns.  Those legacy
+   261→// columns are kept on Product for backward compatibility, but all new stock
+   262→// movements go through Warehouse + InventoryTransaction.
+   263→model Warehouse {
+   264→  id        String   @id @default(cuid())
+   265→  name      String   @unique
+   266→  code      String   @unique
+   267→  address   String?
+   268→  isActive  Boolean  @default(true)
+   269→  sortOrder Int      @default(0)
+   270→  createdAt DateTime @default(now())
+   271→  updatedAt DateTime @updatedAt
+   272→
+   273→  variantInventory   VariantInventory[]
+   274→  inventoryTransactions InventoryTransaction[]
+   275→  transfersFrom StockTransfer[] @relation("TransferFrom")
+   276→  transfersTo   StockTransfer[] @relation("TransferTo")
+   277→
+   278→  @@index([code])
+   279→}
+   280→
+   281→// ----- Product variants --------------------------------------------------
+   282→// A variant represents a purchasable version of a product (e.g. a specific
+   283→// colour, size, or capacity).  Variants carry their own SKU, barcode, price,
+   284→// dimensions and per-warehouse stock.
+   285→model ProductVariant {
+   286→  id           String   @id @default(cuid())
+   287→  productId    String
+   288→  name         String   // e.g. "Clear", "50L", "180cm"
+   289→  sku          String?  @unique
+   290→  barcode      String?  @unique
+   291→  price        Float?
+   292→  length       Float?
+   293→  width        Float?
+   294→  height       Float?
+   295→  weight       Float?
+   296→  isActive     Boolean  @default(true)
+   297→  sortOrder    Int      @default(0)
+   298→  createdAt    DateTime @default(now())
+   299→  updatedAt    DateTime @updatedAt
+   300→
+   301→  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+   302→  images     VariantImage[]
+   303→  inventory  VariantInventory[]
+   304→  inventoryTransactions InventoryTransaction[]
+   305→
+   306→  @@index([productId])
+   307→  @@index([sku])
+   308→  @@index([barcode])
+   309→}
+   310→
+   311→model VariantImage {
+   312→  id        String  @id @default(cuid())
+   313→  variantId String
+   314→  imageUrl  String
+   315→  isPrimary Boolean @default(false)
+   316→  sortOrder Int     @default(0)
+   317→  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+   318→
+   319→  @@index([variantId])
+   320→}
+   321→
+   322→// Stock-on-hand per variant per warehouse.
+   323→model VariantInventory {
+   324→  id          String  @id @default(cuid())
+   325→  variantId   String
+   326→  warehouseId String
+   327→  quantity    Int     @default(0)
+   328→  variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+   329→  warehouse   Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+   330→
+   331→  @@unique([variantId, warehouseId])
+   332→  @@index([variantId])
+   333→  @@index([warehouseId])
+   334→}
+   335→
+   336→// ----- Inventory transaction ledger --------------------------------------
+   337→// Every stock change generates an immutable transaction row.  Stock is never
+   338→// updated directly — it is always the sum of transactions for a variant +
+   339→// warehouse.  This gives a complete audit trail.
+   340→model InventoryTransaction {
+   341→  id              String   @id @default(cuid())
+   342→  // The transaction applies to either a product (legacy) or a variant.
+   343→  productId       String?
+   344→  variantId       String?
+   345→  warehouseId     String?
+   346→  // Type: stock-in | stock-out | transfer | adjustment | return | damage
+   347→  type            String
+   348→  quantityBefore  Int      @default(0)
+   349→  quantityChanged Int      @default(0)
+   350→  quantityAfter   Int      @default(0)
+   351→  reason          String?
+   352→  referenceNumber String?
+   353→  notes           String?
+   354→  user            String   @default("system")
+   355→  createdAt       DateTime @default(now())
+   356→
+   357→  product  Product?       @relation(fields: [productId], references: [id], onDelete: SetNull)
+   358→  variant  ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+   359→  warehouse Warehouse?    @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+   360→
+   361→  @@index([productId])
+   362→  @@index([variantId])
+   363→  @@index([warehouseId])
+   364→  @@index([type])
+   365→  @@index([createdAt])
+   366→}
+   367→
+   368→// ----- Dynamic attribute system ------------------------------------------
+   369→// Attribute groups cluster related attributes (e.g. "Kitchenware specs").
+   370→// Attributes are the individual fields (e.g. "Material", "Capacity").
+   371→// ProductAttributeValue stores the per-product value.
+   372→// This lets admins create new product fields without code changes.
+   373→model AttributeGroup {
+   374→  id          String   @id @default(cuid())
+   375→  name        String   @unique
+   376→  description String?
+   377→  sortOrder   Int      @default(0)
+   378→  createdAt   DateTime @default(now())
+   379→  updatedAt   DateTime @updatedAt
+   380→
+   381→  attributes Attribute[]
+   382→}
+   383→
+   384→model Attribute {
+   385→  id          String   @id @default(cuid())
+   386→  groupId     String
+   387→  name        String   // e.g. "Material", "Voltage", "Load Capacity"
+   388→  slug        String
+   389→  unit        String?  // e.g. "V", "kg", "L"
+   390→  inputType   String   @default("text") // text | number | select | boolean
+   391→  options     String?  // JSON array for select type
+   392→  isActive    Boolean  @default(true)
+   393→  sortOrder   Int      @default(0)
+   394→  createdAt   DateTime @default(now())
+   395→  updatedAt   DateTime @updatedAt
+   396→
+   397→  group   AttributeGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+   398→  values  ProductAttributeValue[]
+   399→
+   400→  @@unique([groupId, slug])
+   401→  @@index([groupId])
+   402→}
+   403→
+   404→model ProductAttributeValue {
+   405→  id          String @id @default(cuid())
+   406→  productId   String
+   407→  attributeId String
+   408→  value       String
+   409→  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+   410→  attribute   Attribute @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+   411→
+   412→  @@unique([productId, attributeId])
+   413→  @@index([productId])
+   414→  @@index([attributeId])
+   415→}
+   416→
+   417→// ----- Product relationships ---------------------------------------------
+   418→// Supports: related | frequently-bought-together | accessories | replacement
+   419→// | alternative | cross-sell | upsell
+   420→model ProductRelationship {
+   421→  id           String @id @default(cuid())
+   422→  fromProductId String
+   423→  toProductId   String
+   424→  type          String // related | accessories | replacement | alternative | cross-sell | upsell | frequently-bought-together
+   425→  sortOrder     Int    @default(0)
+   426→  fromProduct   Product @relation("FromProduct", fields: [fromProductId], references: [id], onDelete: Cascade)
+   427→  toProduct     Product @relation("ToProduct", fields: [toProductId], references: [id], onDelete: Cascade)
+   428→
+   429→  @@unique([fromProductId, toProductId, type])
+   430→  @@index([fromProductId])
+   431→  @@index([toProductId])
+   432→  @@index([type])
+   433→}
+   434→
+   435→// ----- Centralized media library -----------------------------------------
+   436→model MediaAsset {
+   437→  id         String   @id @default(cuid())
+   438→  fileName   String
+   439→  fileType   String   // image | pdf | video | datasheet | certificate | manual
+   440→  mimeType   String
+   441→  fileSize   Int
+   442→  width      Int?
+   443→  height     Int?
+   444→  url        String
+   445→  thumbUrl   String?
+   446→  // What is this asset used for? (product:<id>, category:<id>, brand:<id>, etc.)
+   447→  entityType String?
+   448→  entityId   String?
+   449→  uploader   String   @default("admin")
+   450→  createdAt  DateTime @default(now())
+   451→
+   452→  @@index([entityType, entityId])
+   453→  @@index([fileType])
+   454→}
+   455→
+   456→// ===========================================================================
+   457→// Inventory operations, suppliers & purchase orders
+   458→// ===========================================================================
+   459→
+   460→// ----- Supplier management -----------------------------------------------
+   461→model Supplier {
+   462→  id           String   @id @default(cuid())
+   463→  name         String   @unique
+   464→  contactPerson String?
+   465→  phone        String?
+   466→  email        String?
+   467→  website      String?
+   468→  address      String?
+   469→  country      String?
+   470→  notes        String?
+   471→  isActive     Boolean  @default(true)
+   472→  createdAt    DateTime @default(now())
+   473→  updatedAt    DateTime @updatedAt
+   474→
+   475→  purchaseOrders PurchaseOrder[]
+   476→
+   477→  @@index([name])
+   478→}
+   479→
+   480→// ----- Purchase orders ---------------------------------------------------
+   481→model PurchaseOrder {
+   482→  id                String   @id @default(cuid())
+   483→  poNumber          String   @unique
+   484→  supplierId        String
+   485→  status            String   @default("draft") // draft | sent | partially-received | received | cancelled
+   486→  orderDate         DateTime @default(now())
+   487→  expectedDeliveryDate DateTime?
+   488→  receivedDate      DateTime?
+   489→  subtotal          Float    @default(0)
+   490→  tax               Float    @default(0)
+   491→  shipping          Float    @default(0)
+   492→  discount          Float    @default(0)
+   493→  grandTotal        Float    @default(0)
+   494→  notes             String?
+   495→  createdBy         String   @default("admin")
+   496→  createdAt         DateTime @default(now())
+   497→  updatedAt         DateTime @updatedAt
+   498→
+   499→  supplier Supplier             @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+   500→  items    PurchaseOrderItem[]
+   501→
+   502→  @@index([supplierId])
+   503→  @@index([status])
+   504→  @@index([orderDate])
+   505→}
+   506→
+   507→model PurchaseOrderItem {
+   508→  id           String  @id @default(cuid())
+   509→  purchaseOrderId String
+   510→  productId    String
+   511→  variantId    String?
+   512→  quantity     Int     @default(0)
+   513→  receivedQty  Int     @default(0)
+   514→  unitCost     Float   @default(0)
+   515→  productId_rel Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+   516→  purchaseOrder  PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+   517→
+   518→  @@index([purchaseOrderId])
+   519→  @@index([productId])
+   520→}
+   521→
+   522→// Add relation from Product to PurchaseOrderItem
+   523→// (Prisma requires back-relations; added on Product below via a mixin pattern
+   524→//  — we use a separate relation field name to avoid clashing.)
+   525→
+   526→// ----- Stock transfers between warehouses -------------------------------
+   527→model StockTransfer {
+   528→  id              String   @id @default(cuid())
+   529→  transferNumber  String   @unique
+   530→  fromWarehouseId String
+   531→  toWarehouseId   String
+   532→  status          String   @default("draft") // draft | pending | approved | completed | cancelled
+   533→  transferDate    DateTime @default(now())
+   534→  completedDate   DateTime?
+   535→  notes           String?
+   536→  createdBy       String   @default("admin")
+   537→  createdAt       DateTime @default(now())
+   538→  updatedAt       DateTime @updatedAt
+   539→
+   540→  fromWarehouse Warehouse @relation("TransferFrom", fields: [fromWarehouseId], references: [id], onDelete: Cascade)
+   541→  toWarehouse   Warehouse @relation("TransferTo", fields: [toWarehouseId], references: [id], onDelete: Cascade)
+   542→  items         StockTransferItem[]
+   543→
+   544→  @@index([fromWarehouseId])
+   545→  @@index([toWarehouseId])
+   546→  @@index([status])
+   547→}
+   548→
+   549→model StockTransferItem {
+   550→  id              String @id @default(cuid())
+   551→  stockTransferId String
+   552→  productId       String
+   553→  variantId       String?
+   554→  quantity        Int    @default(0)
+   555→  stockTransfer   StockTransfer @relation(fields: [stockTransferId], references: [id], onDelete: Cascade)
+   556→
+   557→  @@index([stockTransferId])
+   558→}
+   559→
+   560→// ----- Reorder levels (per product or variant) --------------------------
+   561→model ReorderLevel {
+   562→  id            String @id @default(cuid())
+   563→  productId     String
+   564→  variantId     String?
+   565→  warehouseId   String?
+   566→  minStock      Int    @default(0)
+   567→  reorderQty    Int    @default(0)
+   568→  maxStock      Int    @default(0)
+   569→
+   570→  @@unique([productId, variantId, warehouseId])
+   571→  @@index([productId])
+   572→}
+   573→
+   574→// ===========================================================================
+   575→// Authentication, RBAC, audit & production readiness
+   576→// ===========================================================================
+   577→
+   578→// ----- Users & authentication --------------------------------------------
+   579→model User {
+   580→  id            String    @id @default(cuid())
+   581→  firstName     String
+   582→  lastName      String
+   583→  email         String    @unique
+   584→  phone         String?
+   585→  passwordHash  String
+   586→  role          String    @default("viewer") // super-admin | admin | inventory-manager | content-manager | warehouse-staff | viewer
+   587→  isActive      Boolean   @default(true)
+   588→  lastLoginAt   DateTime?
+   589→  createdAt     DateTime  @default(now())
+   590→  updatedAt     DateTime  @updatedAt
+   591→
+   592→  activityLogs ActivityLog[]
+   593→  notifications Notification[]
+   594→
+   595→  @@index([email])
+   596→  @@index([role])
+   597→}
+   598→
+   599→// ----- Activity log (audit trail) ----------------------------------------
+   600→model ActivityLog {
+   601→  id         String   @id @default(cuid())
+   602→  userId     String?
+   603→  userEmail  String?
+   604→  action     String   // e.g. "product.updated", "inventory.adjusted", "user.login"
+   605→  entity     String?  // e.g. "Product", "PurchaseOrder"
+   606→  entityId   String?
+   607→  oldValue   String?  // JSON snapshot
+   608→  newValue   String?  // JSON snapshot
+   609→  ipAddress  String?
+   610→  userAgent  String?
+   611→  createdAt  DateTime @default(now())
+   612→
+   613→  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+   614→
+   615→  @@index([userId])
+   616→  @@index([action])
+   617→  @@index([entity, entityId])
+   618→  @@index([createdAt])
+   619→}
+   620→
+   621→// ----- Notifications -----------------------------------------------------
+   622→model Notification {
+   623→  id        String   @id @default(cuid())
+   624→  userId    String?
+   625→  type      String   // low-stock | failed-backup | import-completed | export-completed | po-received | system-error
+   626→  title     String
+   627→  message   String
+   628→  isRead    Boolean  @default(false)
+   629→  metadata  String?  // JSON
+   630→  createdAt DateTime @default(now())
+   631→
+   632→  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+   633→
+   634→  @@index([userId, isRead])
+   635→  @@index([createdAt])
+   636→}
+   637→
+   638→// ===========================================================================
+   639→// Ecommerce: customers, orders, order items, invoices
+   640→// ===========================================================================
+   641→
+   642→model Customer {
+   643→  id              String   @id @default(cuid())
+   644→  firstName       String
+   645→  lastName        String
+   646→  email           String   @unique
+   647→  phone           String?
+   648→  normalizedPhone String?
+   649→  address         String?
+   650→  city            String?
+   651→  country         String?
+   652→  totalOrders     Int      @default(0)
+   653→  totalSpend      Float    @default(0)
+   654→  riskLevel       String   @default("green")
+   655→  riskReason      String?
+   656→  riskEvidence    String?
+   657→  riskNotes       String?
+   658→  riskFlaggedBy   String?
+   659→  riskFlaggedAt   DateTime?
+   660→  // General operational notes (free text).  Used by staff to record things
+   661→  // like "Wrong address provided", "COD refused twice", "VIP customer".
+   662→  notes           String?
+   663→  createdAt       DateTime @default(now())
+   664→  updatedAt       DateTime @updatedAt
+   665→
+   666→  orders  Order[]
+   667→  returns Return[]
+   668→  refunds Refund[]
+   669→
+   670→  @@index([email])
+   671→  @@index([normalizedPhone])
+   672→  @@index([riskLevel])
+   673→}
+   674→
+   675→model Order {
+   676→  id              String   @id @default(cuid())
+   677→  orderNumber     String   @unique
+   678→  customerId      String
+   679→  status          String   @default("pending")
+   680→  paymentStatus   String   @default("unpaid")
+   681→  paymentMethod   String?
+   682→  subtotal        Float    @default(0)
+   683→  tax             Float    @default(0)
+   684→  shipping        Float    @default(0)
+   685→  discount        Float    @default(0)
+   686→  grandTotal      Float    @default(0)
+   687→  notes           String?
+   688→  // Risk override: when a red/yellow-risk customer places an order, the staff
+   689→  // member must provide a reason.  These fields log who approved the override
+   690→  // and why, for audit compliance.
+   691→  riskOverrideBy       String?
+   692→  riskOverrideReason   String?
+   693→  riskOverrideAt       DateTime?
+   694→  orderDate       DateTime @default(now())
+   695→  expectedDate    DateTime?
+   696→  shippedDate     DateTime?
+   697→  deliveredDate   DateTime?
+   698→  createdAt       DateTime @default(now())
+   699→  updatedAt       DateTime @updatedAt
+   700→
+   701→  customer   Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+   702→  items      OrderItem[]
+   703→  invoices   Invoice[]
+   704→  returns    Return[]
+   705→  refunds    Refund[]
+   706→
+   707→  @@index([customerId])
+   708→  @@index([status])
+   709→  @@index([paymentStatus])
+   710→  @@index([orderDate])
+   711→  @@index([orderNumber])
+   712→}
+   713→
+   714→model OrderItem {
+   715→  id          String  @id @default(cuid())
+   716→  orderId     String
+   717→  productId   String?
+   718→  productName String
+   719→  quantity    Int
+   720→  unitPrice   Float
+   721→  lineTotal   Float
+   722→
+   723→  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+   724→  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+   725→
+   726→  @@index([orderId])
+   727→  @@index([productId])
+   728→}
+   729→
+   730→model Invoice {
+   731→  id            String   @id @default(cuid())
+   732→  invoiceNumber String   @unique
+   733→  orderId       String
+   734→  amount        Float
+   735→  status        String   @default("issued")
+   736→  issuedDate    DateTime @default(now())
+   737→  dueDate       DateTime?
+   738→  paidDate      DateTime?
+   739→  createdAt     DateTime @default(now())
+   740→
+   741→  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+   742→
+   743→  refunds Refund[]
+   744→
+   745→  @@index([orderId])
+   746→  @@index([invoiceNumber])
+   747→  @@index([status])
+   748→}
+   749→
+   750→// ===========================================================================
+   751→// Returns: customer return requests against delivered orders
+   752→// ===========================================================================
+   753→// Status flow: requested → approved → received → restocked
+   754→//              (or rejected at any stage)
+   755→// When a return is marked "received", the system auto-creates a 'return'
+   756→// inventory transaction that restores stock to the warehouse.
+   757→
+   758→model Return {
+   759→  id              String   @id @default(cuid())
+   760→  returnNumber    String   @unique
+   761→  orderId         String
+   762→  customerId      String
+   763→  status          String   @default("requested") // requested | approved | rejected | received | restocked
+   764→  reason          String
+   765→  notes           String?
+   766→  // Audit trail — who handled each stage and when.
+   767→  requestedBy     String   @default("customer")
+   768→  requestedAt     DateTime @default(now())
+   769→  approvedBy      String?
+   770→  approvedAt      DateTime?
+   771→  receivedBy      String?
+   772→  receivedAt      DateTime?
+   773→  restockedBy     String?
+   774→  restockedAt     DateTime?
+   775→  rejectedBy      String?
+   776→  rejectedAt      DateTime?
+   777→  rejectionReason String?
+   778→  createdAt       DateTime @default(now())
+   779→  updatedAt       DateTime @updatedAt
+   780→
+   781→  order    Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+   782→  customer Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+   783→  items    ReturnItem[]
+   784→
+   785→  @@index([orderId])
+   786→  @@index([customerId])
+   787→  @@index([status])
+   788→  @@index([returnNumber])
+   789→}
+   790→
+   791→model ReturnItem {
+   792→  id          String  @id @default(cuid())
+   793→  returnId    String
+   794→  orderItemId String?
+   795→  productId   String?
+   796→  productName String
+   797→  quantity    Int
+   798→  // The condition the item was returned in: new | opened | damaged | defective
+   799→  condition   String  @default("new")
+   800→  restocked   Boolean @default(false) // true once stock has been added back
+   801→
+   802→  return  Return  @relation(fields: [returnId], references: [id], onDelete: Cascade)
+   803→  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+   804→
+   805→  @@index([returnId])
+   806→  @@index([productId])
+   807→}
+   808→
+   809→// ===========================================================================
+   810→// Refunds: refund requests against orders/invoices
+   811→// ===========================================================================
+   812→// Status flow: pending → approved → refunded
+   813→//                      └→ rejected
+   814→// Each status transition is logged with who/when for audit compliance.
+   815→
+   816→model Refund {
+   817→  id              String   @id @default(cuid())
+   818→  refundNumber    String   @unique
+   819→  orderId         String
+   820→  invoiceId       String?
+   821→  customerId      String
+   822→  amount          Float
+   823→  status          String   @default("pending") // pending | approved | rejected | refunded
+   824→  reason          String
+   825→  // Method: how the refund was issued — bank_transfer | cash | store_credit | knet_reversal
+   826→  method          String?
+   827→  notes           String?
+   828→  // Audit trail
+   829→  requestedBy     String   @default("system")
+   830→  requestedAt     DateTime @default(now())
+   831→  approvedBy      String?
+   832→  approvedAt      DateTime?
+   833→  rejectedBy      String?
+   834→  rejectedAt      DateTime?
+   835→  rejectionReason String?
+   836→  refundedBy      String?
+   837→  refundedAt      DateTime?
+   838→  createdAt       DateTime @default(now())
+   839→  updatedAt       DateTime @updatedAt
+   840→
+   841→  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+   842→  invoice  Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+   843→  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+   844→
+   845→  @@index([orderId])
+   846→  @@index([customerId])
+   847→  @@index([status])
+   848→  @@index([refundNumber])
+   849→}
+   850→
+   851→

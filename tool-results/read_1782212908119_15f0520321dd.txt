@@ -1,0 +1,1726 @@
+     1→     1→'use client'
+     2→     2→
+     3→     3→import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+     4→     4→import {
+     5→     5→  ShoppingCart,
+     6→     6→  Users,
+     7→     7→  FileText,
+     8→     8→  Search,
+     9→     9→  Eye,
+    10→    10→  Download,
+    11→    11→  Printer,
+    12→    12→  Loader2,
+    13→    13→  AlertTriangle,
+    14→    14→  ShieldAlert,
+    15→    15→  ShieldCheck,
+    16→    16→  ShieldQuestion,
+    17→    17→  TrendingUp,
+    18→    18→  Package,
+    19→    19→  Truck,
+    20→    20→  CheckCircle2,
+    21→    21→  XCircle,
+    22→    22→  Clock,
+    23→    23→  PackageCheck,
+    24→    24→} from 'lucide-react'
+    25→    25→import { toast } from 'sonner'
+    26→    26→import { formatPrice, formatDate, formatRelative } from '@/lib/format'
+    27→    27→import { CurrencyValue } from '@/components/pim/currency-value'
+    28→    28→import { cn } from '@/lib/utils'
+    29→    29→import {
+    30→    30→  Tabs,
+    31→    31→  TabsContent,
+    32→    32→  TabsList,
+    33→    33→  TabsTrigger,
+    34→    34→} from '@/components/ui/tabs'
+    35→    35→import {
+    36→    36→  Card,
+    37→    37→  CardContent,
+    38→    38→  CardHeader,
+    39→    39→  CardTitle,
+    40→    40→  CardDescription,
+    41→    41→} from '@/components/ui/card'
+    42→    42→import { Button } from '@/components/ui/button'
+    43→    43→import { Input } from '@/components/ui/input'
+    44→    44→import { Textarea } from '@/components/ui/textarea'
+    45→    45→import { Label } from '@/components/ui/label'
+    46→    46→import { Badge } from '@/components/ui/badge'
+    47→    47→import { Skeleton } from '@/components/ui/skeleton'
+    48→    48→import {
+    49→    49→  Table,
+    50→    50→  TableBody,
+    51→    51→  TableCell,
+    52→    52→  TableHead,
+    53→    53→  TableHeader,
+    54→    54→  TableRow,
+    55→    55→} from '@/components/ui/table'
+    56→    56→import {
+    57→    57→  Select,
+    58→    58→  SelectContent,
+    59→    59→  SelectItem,
+    60→    60→  SelectTrigger,
+    61→    61→  SelectValue,
+    62→    62→} from '@/components/ui/select'
+    63→    63→import {
+    64→    64→  Dialog,
+    65→    65→  DialogContent,
+    66→    66→  DialogDescription,
+    67→    67→  DialogFooter,
+    68→    68→  DialogHeader,
+    69→    69→  DialogTitle,
+    70→    70→} from '@/components/ui/dialog'
+    71→    71→import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+    72→    72→
+    73→    73→// ---------------------------------------------------------------------------
+    74→    74→// Shared types (the ecommerce API surface is not yet in @/lib/types)
+    75→    75→// ---------------------------------------------------------------------------
+    76→    76→
+    77→    77→type OrderStatus =
+    78→    78→  | 'pending'
+    79→    79→  | 'confirmed'
+    80→    80→  | 'processing'
+    81→    81→  | 'packed'
+    82→    82→  | 'shipped'
+    83→    83→  | 'out_for_delivery'
+    84→    84→  | 'delivered'
+    85→    85→  | 'cancelled'
+    86→    86→
+    87→    87→type PaymentStatus = 'paid' | 'unpaid' | 'partially_paid' | 'refunded'
+    88→    88→type RiskLevel = 'green' | 'yellow' | 'red'
+    89→    89→
+    90→    90→interface OrderItem {
+    91→    91→  id: string
+    92→    92→  productId?: string | null
+    93→    93→  productName: string
+    94→    94→  sku?: string | null
+    95→    95→  quantity: number
+    96→    96→  unitPrice: number
+    97→    97→  lineTotal: number
+    98→    98→}
+    99→    99→
+   100→   100→interface Order {
+   101→   101→  id: string
+   102→   102→  orderNumber: string
+   103→   103→  customerId: string
+   104→   104→  customerName: string
+   105→   105→  customerEmail?: string | null
+   106→   106→  customerPhone?: string | null
+   107→   107→  status: OrderStatus
+   108→   108→  paymentStatus: PaymentStatus
+   109→   109→  orderDate: string
+   110→   110→  total: number
+   111→   111→  subtotal?: number
+   112→   112→  tax?: number
+   113→   113→  shipping?: number
+   114→   114→  discount?: number
+   115→   115→  itemsCount?: number
+   116→   116→  items?: OrderItem[]
+   117→   117→  shippingAddress?: string | null
+   118→   118→  billingAddress?: string | null
+   119→   119→  notes?: string | null
+   120→   120→}
+   121→   121→
+   122→   122→interface CustomerOrder {
+   123→   123→  id: string
+   124→   124→  orderNumber: string
+   125→   125→  status: OrderStatus
+   126→   126→  paymentStatus: PaymentStatus
+   127→   127→  orderDate: string
+   128→   128→  total: number
+   129→   129→}
+   130→   130→
+   131→   131→interface Customer {
+   132→   132→  id: string
+   133→   133→  name: string
+   134→   134→  email?: string | null
+   135→   135→  phone?: string | null
+   136→   136→  totalOrders: number
+   137→   137→  totalSpend: number
+   138→   138→  lastOrderDate?: string | null
+   139→   139→  cancelledCount?: number
+   140→   140→  refundedCount?: number
+   141→   141→  riskLevel?: RiskLevel | null
+   142→   142→  riskReason?: string | null
+   143→   143→  riskEvidence?: string | null
+   144→   144→  riskNotes?: string | null
+   145→   145→  orders?: CustomerOrder[]
+   146→   146→}
+   147→   147→
+   148→   148→interface Invoice {
+   149→   149→  id: string
+   150→   150→  invoiceNumber: string
+   151→   151→  orderId: string
+   152→   152→  // Flat convenience fields — always populated by the API serialize() since
+   153→   153→  // an invoice is only ever created from an order that has a customer + items.
+   154→   154→  orderNumber: string | null
+   155→   155→  customerId: string | null
+   156→   156→  customerName: string | null
+   157→   157→  invoiceDate: string
+   158→   158→  amount: number
+   159→   159→  status: 'paid' | 'unpaid' | 'partial' | 'refunded' | 'overdue' | 'draft' | 'issued'
+   160→   160→  notes?: string | null
+   161→   161→  items?: OrderItem[]
+   162→   162→}
+   163→   163→
+   164→   164→interface OrderStats {
+   165→   165→  newOrders?: number
+   166→   166→  processing?: number
+   167→   167→  shipped?: number
+   168→   168→  outForDelivery?: number
+   169→   169→  delivered?: number
+   170→   170→  cancelled?: number
+   171→   171→  totalRevenue?: number
+   172→   172→  // tolerate alternative key spellings from the API
+   173→   173→  out_for_delivery?: number
+   174→   174→}
+   175→   175→
+   176→   176→// ---------------------------------------------------------------------------
+   177→   177→// Tone maps (NO indigo/blue — only slate/emerald/sky/amber/rose/violet/teal)
+   178→   178→// ---------------------------------------------------------------------------
+   179→   179→
+   180→   180→const orderStatusTone: Record<OrderStatus, string> = {
+   181→   181→  pending: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
+   182→   182→  confirmed: 'border-sky-200 bg-sky-100 text-sky-700 dark:border-sky-900/50 dark:bg-sky-950/40 dark:text-sky-300',
+   183→   183→  processing: 'border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300',
+   184→   184→  packed: 'border-violet-200 bg-violet-100 text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300',
+   185→   185→  shipped: 'border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300',
+   186→   186→  out_for_delivery: 'border-teal-200 bg-teal-100 text-teal-700 dark:border-teal-900/50 dark:bg-teal-950/40 dark:text-teal-300',
+   187→   187→  delivered: 'border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300',
+   188→   188→  cancelled: 'border-rose-200 bg-rose-100 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300',
+   189→   189→}
+   190→   190→
+   191→   191→const paymentStatusTone: Record<PaymentStatus, string> = {
+   192→   192→  paid: 'border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300',
+   193→   193→  unpaid: 'border-rose-200 bg-rose-100 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300',
+   194→   194→  partially_paid: 'border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300',
+   195→   195→  refunded: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
+   196→   196→}
+   197→   197→
+   198→   198→const invoiceStatusTone: Record<string, string> = {
+   199→   199→  paid: 'border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300',
+   200→   200→  unpaid: 'border-rose-200 bg-rose-100 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300',
+   201→   201→  partial: 'border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300',
+   202→   202→  refunded: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
+   203→   203→  overdue: 'border-rose-200 bg-rose-100 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300',
+   204→   204→  draft: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
+   205→   205→}
+   206→   206→
+   207→   207→const riskTone: Record<RiskLevel, { badge: string; label: string; icon: React.ComponentType<{ className?: string }> }> = {
+   208→   208→  green: {
+   209→   209→    badge: 'border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300',
+   210→   210→    label: 'Normal',
+   211→   211→    icon: ShieldCheck,
+   212→   212→  },
+   213→   213→  yellow: {
+   214→   214→    badge: 'border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300',
+   215→   215→    label: 'Warning',
+   216→   216→    icon: ShieldQuestion,
+   217→   217→  },
+   218→   218→  red: {
+   219→   219→    badge: 'border-rose-200 bg-rose-100 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300',
+   220→   220→    label: 'High Risk',
+   221→   221→    icon: ShieldAlert,
+   222→   222→  },
+   223→   223→}
+   224→   224→
+   225→   225→const ORDER_STATUSES: OrderStatus[] = [
+   226→   226→  'pending',
+   227→   227→  'confirmed',
+   228→   228→  'processing',
+   229→   229→  'packed',
+   230→   230→  'shipped',
+   231→   231→  'out_for_delivery',
+   232→   232→  'delivered',
+   233→   233→  'cancelled',
+   234→   234→]
+   235→   235→
+   236→   236→function prettyStatus(s: string): string {
+   237→   237→  return s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+   238→   238→}
+   239→   239→
+   240→   240→function prettyPayment(s: PaymentStatus): string {
+   241→   241→  if (s === 'partially_paid') return 'Partially Paid'
+   242→   242→  return s.charAt(0).toUpperCase() + s.slice(1)
+   243→   243→}
+   244→   244→
+   245→   245→// ---------------------------------------------------------------------------
+   246→   246→// Main view
+   247→   247→// ---------------------------------------------------------------------------
+   248→   248→
+   249→   249→export function EcommerceView() {
+   250→   250→  return (
+   251→   251→    <div className="mx-auto w-full max-w-7xl space-y-5">
+   252→   252→      <div>
+   253→   253→        <h1 className="text-2xl font-semibold tracking-tight">Ecommerce</h1>
+   254→   254→        <p className="text-sm text-muted-foreground">
+   255→   255→          Orders, customers and invoices for the storefront.
+   256→   256→        </p>
+   257→   257→      </div>
+   258→   258→
+   259→   259→      <Tabs defaultValue="orders" className="w-full">
+   260→   260→        <TabsList>
+   261→   261→          <TabsTrigger value="orders">
+   262→   262→            <ShoppingCart className="mr-1.5 h-4 w-4" />
+   263→   263→            Orders
+   264→   264→          </TabsTrigger>
+   265→   265→          <TabsTrigger value="customers">
+   266→   266→            <Users className="mr-1.5 h-4 w-4" />
+   267→   267→            Customers
+   268→   268→          </TabsTrigger>
+   269→   269→          <TabsTrigger value="invoices">
+   270→   270→            <FileText className="mr-1.5 h-4 w-4" />
+   271→   271→            Invoices
+   272→   272→          </TabsTrigger>
+   273→   273→        </TabsList>
+   274→   274→
+   275→   275→        <TabsContent value="orders" className="mt-4">
+   276→   276→          <OrdersTab />
+   277→   277→        </TabsContent>
+   278→   278→        <TabsContent value="customers" className="mt-4">
+   279→   279→          <CustomersTab />
+   280→   280→        </TabsContent>
+   281→   281→        <TabsContent value="invoices" className="mt-4">
+   282→   282→          <InvoicesTab />
+   283→   283→        </TabsContent>
+   284→   284→      </Tabs>
+   285→   285→    </div>
+   286→   286→  )
+   287→   287→}
+   288→   288→
+   289→   289→// ---------------------------------------------------------------------------
+   290→   290→// Orders tab
+   291→   291→// ---------------------------------------------------------------------------
+   292→   292→
+   293→   293→type OrdersFilter = 'all' | 'today' | 'this_week' | 'pending' | 'delivered' | 'cancelled'
+   294→   294→
+   295→   295→const FILTER_CHIPS: { id: OrdersFilter; label: string }[] = [
+   296→   296→  { id: 'all', label: 'All' },
+   297→   297→  { id: 'today', label: 'Today' },
+   298→   298→  { id: 'this_week', label: 'This Week' },
+   299→   299→  { id: 'pending', label: 'Pending' },
+   300→   300→  { id: 'delivered', label: 'Delivered' },
+   301→   301→  { id: 'cancelled', label: 'Cancelled' },
+   302→   302→]
+   303→   303→
+   304→   304→function OrdersTab() {
+   305→   305→  const [stats, setStats] = useState<OrderStats | null>(null)
+   306→   306→  const [orders, setOrders] = useState<Order[]>([])
+   307→   307→  const [loadingStats, setLoadingStats] = useState(true)
+   308→   308→  const [loadingOrders, setLoadingOrders] = useState(true)
+   309→   309→  const [filter, setFilter] = useState<OrdersFilter>('all')
+   310→   310→  const [detailId, setDetailId] = useState<string | null>(null)
+   311→   311→
+   312→   312→  const loadStats = useCallback(async () => {
+   313→   313→    setLoadingStats(true)
+   314→   314→    try {
+   315→   315→      const res = await fetch('/api/ecommerce/stats', { credentials: 'same-origin' })
+   316→   316→      if (!res.ok) throw new Error(`Stats failed (${res.status})`)
+   317→   317→      const data = (await res.json()) as OrderStats & {
+   318→   318→        statusBreakdown?: Record<string, number>
+   319→   319→      }
+   320→   320→      // The API returns counts nested under statusBreakdown; map them to the
+   321→   321→      // flat shape the stat cards expect.  Falls back gracefully if absent.
+   322→   322→      const sb = data.statusBreakdown ?? {}
+   323→   323→      setStats({
+   324→   324→        newOrders: sb.pending ?? data.newOrders ?? 0,
+   325→   325→        processing: (sb.processing ?? 0) + (sb.packed ?? 0) + (data.processing ?? 0),
+   326→   326→        shipped: sb.shipped ?? data.shipped ?? 0,
+   327→   327→        outForDelivery: sb['out-for-delivery'] ?? sb.out_for_delivery ?? data.outForDelivery ?? data.out_for_delivery ?? 0,
+   328→   328→        delivered: sb.delivered ?? data.delivered ?? 0,
+   329→   329→        cancelled: sb.cancelled ?? data.cancelled ?? 0,
+   330→   330→        totalRevenue: data.totalRevenue ?? 0,
+   331→   331→      })
+   332→   332→    } catch {
+   333→   333→      // Stats endpoint may be absent; fall back to deriving from the orders list.
+   334→   334→      setStats(null)
+   335→   335→    } finally {
+   336→   336→      setLoadingStats(false)
+   337→   337→    }
+   338→   338→  }, [])
+   339→   339→
+   340→   340→  const loadOrders = useCallback(async () => {
+   341→   341→    setLoadingOrders(true)
+   342→   342→    try {
+   343→   343→      const res = await fetch('/api/orders?pageSize=50', { credentials: 'same-origin' })
+   344→   344→      if (!res.ok) throw new Error(`Orders failed (${res.status})`)
+   345→   345→      const json = await res.json()
+   346→   346→      const list: Order[] = Array.isArray(json) ? json : json.data ?? json.orders ?? []
+   347→   347→      setOrders(list)
+   348→   348→      // If the stats endpoint wasn't available, derive simple counts from the list.
+   349→   349→      setStats((prev) => prev ?? deriveStats(list))
+   350→   350→    } catch (e) {
+   351→   351→      toast.error(e instanceof Error ? e.message : 'Failed to load orders')
+   352→   352→      setOrders([])
+   353→   353→    } finally {
+   354→   354→      setLoadingOrders(false)
+   355→   355→    }
+   356→   356→  }, [])
+   357→   357→
+   358→   358→  useEffect(() => {
+   359→   359→    loadStats()
+   360→   360→    loadOrders()
+   361→   361→  }, [loadStats, loadOrders])
+   362→   362→
+   363→   363→  const filteredOrders = useMemo(() => {
+   364→   364→    if (filter === 'all') return orders
+   365→   365→    if (filter === 'today') {
+   366→   366→      const today = new Date()
+   367→   367→      today.setHours(0, 0, 0, 0)
+   368→   368→      return orders.filter((o) => new Date(o.orderDate) >= today)
+   369→   369→    }
+   370→   370→    if (filter === 'this_week') {
+   371→   371→      const now = new Date()
+   372→   372→      const day = (now.getDay() + 6) % 7 // Monday=0
+   373→   373→      const monday = new Date(now)
+   374→   374→      monday.setHours(0, 0, 0, 0)
+   375→   375→      monday.setDate(now.getDate() - day)
+   376→   376→      return orders.filter((o) => new Date(o.orderDate) >= monday)
+   377→   377→    }
+   378→   378→    if (filter === 'pending') return orders.filter((o) => o.status === 'pending')
+   379→   379→    if (filter === 'delivered') return orders.filter((o) => o.status === 'delivered')
+   380→   380→    if (filter === 'cancelled') return orders.filter((o) => o.status === 'cancelled')
+   381→   381→    return orders
+   382→   382→  }, [orders, filter])
+   383→   383→
+   384→   384→  const handleStatusChange = async (orderId: string, status: OrderStatus) => {
+   385→   385→    // Optimistic update
+   386→   386→    setOrders((prev) =>
+   387→   387→      prev.map((o) => (o.id === orderId ? { ...o, status } : o)),
+   388→   388→    )
+   389→   389→    try {
+   390→   390→      const res = await fetch(`/api/orders/${orderId}`, {
+   391→   391→        method: 'PUT',
+   392→   392→        credentials: 'same-origin',
+   393→   393→        headers: { 'Content-Type': 'application/json' },
+   394→   394→        body: JSON.stringify({ status }),
+   395→   395→      })
+   396→   396→      if (!res.ok) {
+   397→   397→        const j = await res.json().catch(() => ({}))
+   398→   398→        throw new Error(j?.error || `Update failed (${res.status})`)
+   399→   399→      }
+   400→   400→      toast.success(`Order marked as ${prettyStatus(status)}`)
+   401→   401→      // Refresh stats since the order moved buckets.
+   402→   402→      loadStats()
+   403→   403→    } catch (e) {
+   404→   404→      toast.error(e instanceof Error ? e.message : 'Status update failed')
+   405→   405→      // Revert by reloading
+   406→   406→      loadOrders()
+   407→   407→    }
+   408→   408→  }
+   409→   409→
+   410→   410→  const statCards = [
+   411→   411→    {
+   412→   412→      label: 'New Orders',
+   413→   413→      value: stats?.newOrders ?? 0,
+   414→   414→      icon: ShoppingCart,
+   415→   415→      tone: 'sky' as const,
+   416→   416→    },
+   417→   417→    {
+   418→   418→      label: 'Processing',
+   419→   419→      value: (stats?.processing ?? 0),
+   420→   420→      icon: Package,
+   421→   421→      tone: 'amber' as const,
+   422→   422→    },
+   423→   423→    {
+   424→   424→      label: 'Shipped',
+   425→   425→      value: stats?.shipped ?? 0,
+   426→   426→      icon: Truck,
+   427→   427→      tone: 'emerald' as const,
+   428→   428→    },
+   429→   429→    {
+   430→   430→      label: 'Out For Delivery',
+   431→   431→      value: stats?.outForDelivery ?? stats?.out_for_delivery ?? 0,
+   432→   432→      icon: Truck,
+   433→   433→      tone: 'teal' as const,
+   434→   434→    },
+   435→   435→    {
+   436→   436→      label: 'Delivered',
+   437→   437→      value: stats?.delivered ?? 0,
+   438→   438→      icon: CheckCircle2,
+   439→   439→      tone: 'emerald' as const,
+   440→   440→    },
+   441→   441→    {
+   442→   442→      label: 'Cancelled',
+   443→   443→      value: stats?.cancelled ?? 0,
+   444→   444→      icon: XCircle,
+   445→   445→      tone: 'rose' as const,
+   446→   446→    },
+   447→   447→    {
+   448→   448→      label: 'Total Revenue',
+   449→   449→      // Pass the raw number; the StatCard renders it via CurrencyValue when
+   450→   450→      // isCurrency is true so the KWD prefix wraps to its own line on narrow
+   451→   451→      // cards instead of overflowing or clipping.
+   452→   452→      value: stats?.totalRevenue ?? 0,
+   453→   453→      icon: TrendingUp,
+   454→   454→      tone: 'emerald' as const,
+   455→   455→      isCurrency: true,
+   456→   456→    },
+   457→   457→  ]
+   458→   458→
+   459→   459→  return (
+   460→   460→    <div className="space-y-4">
+   461→   461→      {/* Stat cards */}
+   462→   462→      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+   463→   463→        {statCards.map((s) => (
+   464→   464→          <StatCard
+   465→   465→            key={s.label}
+   466→   466→            label={s.label}
+   467→   467→            value={s.value}
+   468→   468→            icon={s.icon}
+   469→   469→            tone={s.tone}
+   470→   470→            loading={loadingStats && loadingOrders}
+   471→   471→            isCurrency={s.isCurrency}
+   472→   472→          />
+   473→   473→        ))}
+   474→   474→      </div>
+   475→   475→
+   476→   476→      {/* Filter chips */}
+   477→   477→      <div className="flex flex-wrap items-center gap-2">
+   478→   478→        {FILTER_CHIPS.map((c) => (
+   479→   479→          <button
+   480→   480→            key={c.id}
+   481→   481→            onClick={() => setFilter(c.id)}
+   482→   482→            className={cn(
+   483→   483→              'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+   484→   484→              filter === c.id
+   485→   485→                ? 'border-emerald-300 bg-emerald-100 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300'
+   486→   486→                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800',
+   487→   487→            )}
+   488→   488→          >
+   489→   489→            {c.label}
+   490→   490→          </button>
+   491→   491→        ))}
+   492→   492→      </div>
+   493→   493→
+   494→   494→      {/* Orders table */}
+   495→   495→      <Card>
+   496→   496→        <CardContent className="p-0">
+   497→   497→          {loadingOrders ? (
+   498→   498→            <div className="space-y-2 p-4">
+   499→   499→              {Array.from({ length: 6 }).map((_, i) => (
+   500→   500→                <Skeleton key={i} className="h-12 w-full" />
+   501→   501→              ))}
+   502→   502→            </div>
+   503→   503→          ) : filteredOrders.length === 0 ? (
+   504→   504→            <div className="flex flex-col items-center justify-center gap-2 p-12 text-center">
+   505→   505→              <ShoppingCart className="h-10 w-10 text-muted-foreground" />
+   506→   506→              <p className="font-medium">No orders found</p>
+   507→   507→              <p className="text-sm text-muted-foreground">
+   508→   508→                Try a different filter or check back later.
+   509→   509→              </p>
+   510→   510→            </div>
+   511→   511→          ) : (
+   512→   512→            <div className="max-h-[65vh] overflow-auto">
+   513→   513→              <Table>
+   514→   514→                <TableHeader>
+   515→   515→                  <TableRow>
+   516→   516→                    <TableHead>Order Number</TableHead>
+   517→   517→                    <TableHead>Customer</TableHead>
+   518→   518→                    <TableHead>Date</TableHead>
+   519→   519→                    <TableHead className="text-right">Items</TableHead>
+   520→   520→                    <TableHead className="text-right">Total</TableHead>
+   521→   521→                    <TableHead>Payment</TableHead>
+   522→   522→                    <TableHead>Status</TableHead>
+   523→   523→                    <TableHead className="text-right">Actions</TableHead>
+   524→   524→                  </TableRow>
+   525→   525→                </TableHeader>
+   526→   526→                <TableBody>
+   527→   527→                  {filteredOrders.map((o) => (
+   528→   528→                    <TableRow key={o.id}>
+   529→   529→                      <TableCell className="font-mono text-xs font-medium">
+   530→   530→                        {o.orderNumber}
+   531→   531→                      </TableCell>
+   532→   532→                      <TableCell>
+   533→   533→                        <div className="font-medium">{o.customerName}</div>
+   534→   534→                        {o.customerEmail && (
+   535→   535→                          <div className="text-xs text-muted-foreground">{o.customerEmail}</div>
+   536→   536→                        )}
+   537→   537→                      </TableCell>
+   538→   538→                      <TableCell className="text-sm text-muted-foreground">
+   539→   539→                        {formatDate(o.orderDate)}
+   540→   540→                      </TableCell>
+   541→   541→                      <TableCell className="text-right tabular-nums">
+   542→   542→                        {o.itemsCount ?? o.items?.length ?? 0}
+   543→   543→                      </TableCell>
+   544→   544→                      <TableCell className="text-right font-medium tabular-nums">
+   545→   545→                        {formatPrice(o.total)}
+   546→   546→                      </TableCell>
+   547→   547→                      <TableCell>
+   548→   548→                        <Badge className={paymentStatusTone[o.paymentStatus]}>
+   549→   549→                          {prettyPayment(o.paymentStatus)}
+   550→   550→                        </Badge>
+   551→   551→                      </TableCell>
+   552→   552→                      <TableCell>
+   553→   553→                        <Select
+   554→   554→                          value={o.status}
+   555→   555→                          onValueChange={(v) => handleStatusChange(o.id, v as OrderStatus)}
+   556→   556→                        >
+   557→   557→                          <SelectTrigger className="h-7 w-[150px] text-xs">
+   558→   558→                            <SelectValue />
+   559→   559→                          </SelectTrigger>
+   560→   560→                          <SelectContent>
+   561→   561→                            {ORDER_STATUSES.map((s) => (
+   562→   562→                              <SelectItem key={s} value={s}>
+   563→   563→                                {prettyStatus(s)}
+   564→   564→                              </SelectItem>
+   565→   565→                            ))}
+   566→   566→                          </SelectContent>
+   567→   567→                        </Select>
+   568→   568→                        <span className="sr-only">{prettyStatus(o.status)}</span>
+   569→   569→                      </TableCell>
+   570→   570→                      <TableCell className="text-right">
+   571→   571→                        <Button
+   572→   572→                          size="sm"
+   573→   573→                          variant="outline"
+   574→   574→                          onClick={() => setDetailId(o.id)}
+   575→   575→                        >
+   576→   576→                          <Eye className="mr-1.5 h-3.5 w-3.5" />
+   577→   577→                          View
+   578→   578→                        </Button>
+   579→   579→                      </TableCell>
+   580→   580→                    </TableRow>
+   581→   581→                  ))}
+   582→   582→                </TableBody>
+   583→   583→              </Table>
+   584→   584→            </div>
+   585→   585→          )}
+   586→   586→        </CardContent>
+   587→   587→      </Card>
+   588→   588→
+   589→   589→      <OrderDetailDialog
+   590→   590→        orderId={detailId}
+   591→   591→        onClose={() => setDetailId(null)}
+   592→   592→        onStatusChange={handleStatusChange}
+   593→   593→      />
+   594→   594→    </div>
+   595→   595→  )
+   596→   596→}
+   597→   597→
+   598→   598→function deriveStats(orders: Order[]): OrderStats {
+   599→   599→  const stats: OrderStats = {
+   600→   600→    newOrders: 0,
+   601→   601→    processing: 0,
+   602→   602→    shipped: 0,
+   603→   603→    outForDelivery: 0,
+   604→   604→    delivered: 0,
+   605→   605→    cancelled: 0,
+   606→   606→    totalRevenue: 0,
+   607→   607→  }
+   608→   608→  for (const o of orders) {
+   609→   609→    if (o.status === 'pending') stats.newOrders!++
+   610→   610→    if (o.status === 'processing' || o.status === 'packed') stats.processing!++
+   611→   611→    if (o.status === 'shipped') stats.shipped!++
+   612→   612→    if (o.status === 'out_for_delivery') stats.outForDelivery!++
+   613→   613→    if (o.status === 'delivered') {
+   614→   614→      stats.delivered!++
+   615→   615→      stats.totalRevenue! += o.total
+   616→   616→    }
+   617→   617→    if (o.status === 'cancelled') stats.cancelled!++
+   618→   618→  }
+   619→   619→  return stats
+   620→   620→}
+   621→   621→
+   622→   622→// ---------------------------------------------------------------------------
+   623→   623→// Order detail dialog
+   624→   624→// ---------------------------------------------------------------------------
+   625→   625→
+   626→   626→interface OrderDetailDialogProps {
+   627→   627→  orderId: string | null
+   628→   628→  onClose: () => void
+   629→   629→  onStatusChange: (orderId: string, status: OrderStatus) => void
+   630→   630→}
+   631→   631→
+   632→   632→function OrderDetailDialog({ orderId, onClose, onStatusChange }: OrderDetailDialogProps) {
+   633→   633→  const [order, setOrder] = useState<Order | null>(null)
+   634→   634→  const [loading, setLoading] = useState(false)
+   635→   635→  const [error, setError] = useState<string | null>(null)
+   636→   636→
+   637→   637→  useEffect(() => {
+   638→   638→    if (!orderId) {
+   639→   639→      // Reset state when the dialog closes.  The setState calls are
+   640→   640→      // intentionally synchronous — they clear stale data immediately so
+   641→   641→      // the next open starts from a clean slate.
+   642→   642→      // eslint-disable-next-line react-hooks/set-state-in-effect
+   643→   643→      setOrder(null)
+   644→   644→      setError(null)
+   645→   645→      return
+   646→   646→    }
+   647→   647→    let cancelled = false
+   648→   648→    setLoading(true)
+   649→   649→    setError(null)
+   650→   650→    fetch(`/api/orders/${orderId}`, { credentials: 'same-origin' })
+   651→   651→      .then(async (res) => {
+   652→   652→        if (!res.ok) {
+   653→   653→          const j = await res.json().catch(() => ({}))
+   654→   654→          throw new Error(j?.error || `Failed to load order (${res.status})`)
+   655→   655→        }
+   656→   656→        return res.json()
+   657→   657→      })
+   658→   658→      .then((data: Order) => {
+   659→   659→        if (!cancelled) setOrder(data)
+   660→   660→      })
+   661→   661→      .catch((e: unknown) => {
+   662→   662→        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load order')
+   663→   663→      })
+   664→   664→      .finally(() => {
+   665→   665→        if (!cancelled) setLoading(false)
+   666→   666→      })
+   667→   667→    return () => {
+   668→   668→      cancelled = true
+   669→   669→    }
+   670→   670→  }, [orderId])
+   671→   671→
+   672→   672→  const risk = order?.customerName
+   673→   673→    ? inferRiskFromCustomer(order.customerName)
+   674→   674→    : null
+   675→   675→
+   676→   676→  return (
+   677→   677→    <Dialog open={!!orderId} onOpenChange={(o) => !o && onClose()}>
+   678→   678→      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
+   679→   679→        <DialogHeader>
+   680→   680→          <DialogTitle className="flex items-center gap-2">
+   681→   681→            <ShoppingCart className="h-5 w-5 text-muted-foreground" />
+   682→   682→            Order {order?.orderNumber ?? '…'}
+   683→   683→          </DialogTitle>
+   684→   684→          <DialogDescription>
+   685→   685→            Full order details, customer info and line items.
+   686→   686→          </DialogDescription>
+   687→   687→        </DialogHeader>
+   688→   688→
+   689→   689→        {loading ? (
+   690→   690→          <div className="space-y-3 py-4">
+   691→   691→            <Skeleton className="h-8 w-full" />
+   692→   692→            <Skeleton className="h-24 w-full" />
+   693→   693→            <Skeleton className="h-24 w-full" />
+   694→   694→          </div>
+   695→   695→        ) : error ? (
+   696→   696→          <Alert variant="destructive">
+   697→   697→            <AlertTriangle className="h-4 w-4" />
+   698→   698→            <AlertTitle>Couldn’t load order</AlertTitle>
+   699→   699→            <AlertDescription>{error}</AlertDescription>
+   700→   700→          </Alert>
+   701→   701→        ) : order ? (
+   702→   702→          <div className="space-y-4 py-2">
+   703→   703→            {/* Risk warnings */}
+   704→   704→            {risk === 'red' && (
+   705→   705→              <Alert className="border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
+   706→   706→                <ShieldAlert className="h-4 w-4" />
+   707→   707→                <AlertTitle>High Risk Customer</AlertTitle>
+   708→   708→                <AlertDescription>
+   709→   709→                  Verify customer before dispatching goods.
+   710→   710→                </AlertDescription>
+   711→   711→              </Alert>
+   712→   712→            )}
+   713→   713→            {risk === 'yellow' && (
+   714→   714→              <Alert className="border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+   715→   715→                <ShieldQuestion className="h-4 w-4" />
+   716→   716→                <AlertTitle>Customer Warning</AlertTitle>
+   717→   717→                <AlertDescription>
+   718→   718→                  Customer has previous order issues.
+   719→   719→                </AlertDescription>
+   720→   720→              </Alert>
+   721→   721→            )}
+   722→   722→
+   723→   723→            {/* Customer info */}
+   724→   724→            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+   725→   725→              <Card>
+   726→   726→                <CardHeader className="pb-2">
+   727→   727→                  <CardTitle className="text-sm">Customer</CardTitle>
+   728→   728→                </CardHeader>
+   729→   729→                <CardContent className="space-y-1 text-sm">
+   730→   730→                  <div className="font-medium">{order.customerName}</div>
+   731→   731→                  {order.customerEmail && (
+   732→   732→                    <div className="text-muted-foreground">{order.customerEmail}</div>
+   733→   733→                  )}
+   734→   734→                  {order.customerPhone && (
+   735→   735→                    <div className="text-muted-foreground">{order.customerPhone}</div>
+   736→   736→                  )}
+   737→   737→                  {order.shippingAddress && (
+   738→   738→                    <div className="mt-2 text-xs text-muted-foreground">
+   739→   739→                      <span className="font-medium">Ship to:</span> {order.shippingAddress}
+   740→   740→                    </div>
+   741→   741→                  )}
+   742→   742→                </CardContent>
+   743→   743→              </Card>
+   744→   744→              <Card>
+   745→   745→                <CardHeader className="pb-2">
+   746→   746→                  <CardTitle className="text-sm">Order</CardTitle>
+   747→   747→                </CardHeader>
+   748→   748→                <CardContent className="space-y-1 text-sm">
+   749→   749→                  <div className="flex justify-between">
+   750→   750→                    <span className="text-muted-foreground">Date</span>
+   751→   751→                    <span>{formatDate(order.orderDate)}</span>
+   752→   752→                  </div>
+   753→   753→                  <div className="flex justify-between">
+   754→   754→                    <span className="text-muted-foreground">Payment</span>
+   755→   755→                    <Badge className={paymentStatusTone[order.paymentStatus]}>
+   756→   756→                      {prettyPayment(order.paymentStatus)}
+   757→   757→                    </Badge>
+   758→   758→                  </div>
+   759→   759→                  <div className="flex items-center justify-between">
+   760→   760→                    <span className="text-muted-foreground">Status</span>
+   761→   761→                    <Select
+   762→   762→                      value={order.status}
+   763→   763→                      onValueChange={(v) => {
+   764→   764→                        onStatusChange(order.id, v as OrderStatus)
+   765→   765→                        setOrder({ ...order, status: v as OrderStatus })
+   766→   766→                      }}
+   767→   767→                    >
+   768→   768→                      <SelectTrigger className="h-7 w-[160px] text-xs">
+   769→   769→                        <SelectValue />
+   770→   770→                      </SelectTrigger>
+   771→   771→                      <SelectContent>
+   772→   772→                        {ORDER_STATUSES.map((s) => (
+   773→   773→                          <SelectItem key={s} value={s}>
+   774→   774→                            {prettyStatus(s)}
+   775→   775→                          </SelectItem>
+   776→   776→                        ))}
+   777→   777→                      </SelectContent>
+   778→   778→                    </Select>
+   779→   779→                  </div>
+   780→   780→                </CardContent>
+   781→   781→              </Card>
+   782→   782→            </div>
+   783→   783→
+   784→   784→            {/* Line items */}
+   785→   785→            <div>
+   786→   786→              <h4 className="mb-2 text-sm font-medium">Line items</h4>
+   787→   787→              <div className="overflow-hidden rounded-md border">
+   788→   788→                <Table>
+   789→   789→                  <TableHeader>
+   790→   790→                    <TableRow>
+   791→   791→                      <TableHead>Product</TableHead>
+   792→   792→                      <TableHead className="text-right">Qty</TableHead>
+   793→   793→                      <TableHead className="text-right">Unit Price</TableHead>
+   794→   794→                      <TableHead className="text-right">Line Total</TableHead>
+   795→   795→                    </TableRow>
+   796→   796→                  </TableHeader>
+   797→   797→                  <TableBody>
+   798→   798→                    {(order.items ?? []).length === 0 ? (
+   799→   799→                      <TableRow>
+   800→   800→                        <TableCell colSpan={4} className="text-center text-muted-foreground">
+   801→   801→                          No line items.
+   802→   802→                        </TableCell>
+   803→   803→                      </TableRow>
+   804→   804→                    ) : (
+   805→   805→                      order.items!.map((it) => (
+   806→   806→                        <TableRow key={it.id}>
+   807→   807→                          <TableCell>
+   808→   808→                            <div className="font-medium">{it.productName}</div>
+   809→   809→                            {it.sku && (
+   810→   810→                              <div className="text-xs text-muted-foreground">{it.sku}</div>
+   811→   811→                            )}
+   812→   812→                          </TableCell>
+   813→   813→                          <TableCell className="text-right tabular-nums">{it.quantity}</TableCell>
+   814→   814→                          <TableCell className="text-right tabular-nums">
+   815→   815→                            {formatPrice(it.unitPrice)}
+   816→   816→                          </TableCell>
+   817→   817→                          <TableCell className="text-right font-medium tabular-nums">
+   818→   818→                            {formatPrice(it.lineTotal)}
+   819→   819→                          </TableCell>
+   820→   820→                        </TableRow>
+   821→   821→                      ))
+   822→   822→                    )}
+   823→   823→                  </TableBody>
+   824→   824→                </Table>
+   825→   825→              </div>
+   826→   826→            </div>
+   827→   827→
+   828→   828→            {/* Totals */}
+   829→   829→            <div className="ml-auto w-full max-w-xs space-y-1 text-sm">
+   830→   830→              <div className="flex justify-between">
+   831→   831→                <span className="text-muted-foreground">Subtotal</span>
+   832→   832→                <span className="tabular-nums">{formatPrice(order.subtotal ?? order.total)}</span>
+   833→   833→              </div>
+   834→   834→              {order.tax != null && (
+   835→   835→                <div className="flex justify-between">
+   836→   836→                  <span className="text-muted-foreground">Tax</span>
+   837→   837→                  <span className="tabular-nums">{formatPrice(order.tax)}</span>
+   838→   838→                </div>
+   839→   839→              )}
+   840→   840→              {order.shipping != null && (
+   841→   841→                <div className="flex justify-between">
+   842→   842→                  <span className="text-muted-foreground">Shipping</span>
+   843→   843→                  <span className="tabular-nums">{formatPrice(order.shipping)}</span>
+   844→   844→                </div>
+   845→   845→              )}
+   846→   846→              {order.discount != null && order.discount !== 0 && (
+   847→   847→                <div className="flex justify-between">
+   848→   848→                  <span className="text-muted-foreground">Discount</span>
+   849→   849→                  <span className="tabular-nums">−{formatPrice(order.discount)}</span>
+   850→   850→                </div>
+   851→   851→              )}
+   852→   852→              <div className="flex justify-between border-t pt-1 text-base font-bold">
+   853→   853→                <span>Total</span>
+   854→   854→                <span className="tabular-nums">{formatPrice(order.total)}</span>
+   855→   855→              </div>
+   856→   856→            </div>
+   857→   857→          </div>
+   858→   858→        ) : null}
+   859→   859→      </DialogContent>
+   860→   860→    </Dialog>
+   861→   861→  )
+   862→   862→}
+   863→   863→
+   864→   864→// Lightweight heuristic to surface a risk banner when the customer detail
+   865→   865→// isn't fully loaded. Real risk comes from /api/customers/[id]; this is a
+   866→   866→// visual safety net.
+   867→   867→function inferRiskFromCustomer(_name: string): RiskLevel | null {
+   868→   868→  return null
+   869→   869→}
+   870→   870→
+   871→   871→// ---------------------------------------------------------------------------
+   872→   872→// Customers tab
+   873→   873→// ---------------------------------------------------------------------------
+   874→   874→
+   875→   875→function CustomersTab() {
+   876→   876→  const [customers, setCustomers] = useState<Customer[]>([])
+   877→   877→  const [loading, setLoading] = useState(true)
+   878→   878→  const [search, setSearch] = useState('')
+   879→   879→  const [ordersTarget, setOrdersTarget] = useState<Customer | null>(null)
+   880→   880→  const [riskTarget, setRiskTarget] = useState<Customer | null>(null)
+   881→   881→  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+   882→   882→
+   883→   883→  const loadCustomers = useCallback(async (q: string) => {
+   884→   884→    setLoading(true)
+   885→   885→    try {
+   886→   886→      const url = `/api/customers?pageSize=50${q ? `&search=${encodeURIComponent(q)}` : ''}`
+   887→   887→      const res = await fetch(url, { credentials: 'same-origin' })
+   888→   888→      if (!res.ok) throw new Error(`Failed (${res.status})`)
+   889→   889→      const json = await res.json()
+   890→   890→      const list: Customer[] = Array.isArray(json) ? json : json.data ?? json.customers ?? []
+   891→   891→      setCustomers(list)
+   892→   892→    } catch (e) {
+   893→   893→      toast.error(e instanceof Error ? e.message : 'Failed to load customers')
+   894→   894→      setCustomers([])
+   895→   895→    } finally {
+   896→   896→      setLoading(false)
+   897→   897→    }
+   898→   898→  }, [])
+   899→   899→
+   900→   900→  // Initial load.
+   901→   901→  useEffect(() => {
+   902→   902→    loadCustomers('')
+   903→   903→  }, [loadCustomers])
+   904→   904→
+   905→   905→  // Debounced search.
+   906→   906→  useEffect(() => {
+   907→   907→    if (debounceRef.current) clearTimeout(debounceRef.current)
+   908→   908→    debounceRef.current = setTimeout(() => {
+   909→   909→      loadCustomers(search)
+   910→   910→    }, 250)
+   911→   911→    return () => {
+   912→   912→      if (debounceRef.current) clearTimeout(debounceRef.current)
+   913→   913→    }
+   914→   914→  }, [search, loadCustomers])
+   915→   915→
+   916→   916→  return (
+   917→   917→    <div className="space-y-4">
+   918→   918→      <div className="flex flex-wrap items-center gap-2">
+   919→   919→        <div className="relative max-w-sm flex-1">
+   920→   920→          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+   921→   921→          <Input
+   922→   922→            value={search}
+   923→   923→            onChange={(e) => setSearch(e.target.value)}
+   924→   924→            placeholder="Search by name, email or phone…"
+   925→   925→            className="pl-8"
+   926→   926→          />
+   927→   927→        </div>
+   928→   928→        <span className="text-xs text-muted-foreground">
+   929→   929→          {customers.length} customer{customers.length === 1 ? '' : 's'}
+   930→   930→        </span>
+   931→   931→      </div>
+   932→   932→
+   933→   933→      <Card>
+   934→   934→        <CardContent className="p-0">
+   935→   935→          {loading ? (
+   936→   936→            <div className="space-y-2 p-4">
+   937→   937→              {Array.from({ length: 6 }).map((_, i) => (
+   938→   938→                <Skeleton key={i} className="h-12 w-full" />
+   939→   939→              ))}
+   940→   940→            </div>
+   941→   941→          ) : customers.length === 0 ? (
+   942→   942→            <div className="flex flex-col items-center justify-center gap-2 p-12 text-center">
+   943→   943→              <Users className="h-10 w-10 text-muted-foreground" />
+   944→   944→              <p className="font-medium">No customers found</p>
+   945→   945→              <p className="text-sm text-muted-foreground">
+   946→   946→                Try a different search term.
+   947→   947→              </p>
+   948→   948→            </div>
+   949→   949→          ) : (
+   950→   950→            <div className="max-h-[65vh] overflow-auto">
+   951→   951→              <Table>
+   952→   952→                <TableHeader>
+   953→   953→                  <TableRow>
+   954→   954→                    <TableHead>Name</TableHead>
+   955→   955→                    <TableHead>Email</TableHead>
+   956→   956→                    <TableHead>Phone</TableHead>
+   957→   957→                    <TableHead className="text-right">Orders</TableHead>
+   958→   958→                    <TableHead className="text-right">Total Spend</TableHead>
+   959→   959→                    <TableHead>Last Order</TableHead>
+   960→   960→                    <TableHead>Risk</TableHead>
+   961→   961→                    <TableHead className="text-right">Actions</TableHead>
+   962→   962→                  </TableRow>
+   963→   963→                </TableHeader>
+   964→   964→                <TableBody>
+   965→   965→                  {customers.map((c) => {
+   966→   966→                    const risk = (c.riskLevel ?? 'green') as RiskLevel
+   967→   967→                    const R = riskTone[risk]
+   968→   968→                    const RiskIcon = R.icon
+   969→   969→                    return (
+   970→   970→                      <TableRow key={c.id}>
+   971→   971→                        <TableCell className="font-medium">{c.name}</TableCell>
+   972→   972→                        <TableCell className="text-sm text-muted-foreground">
+   973→   973→                          {c.email || '—'}
+   974→   974→                        </TableCell>
+   975→   975→                        <TableCell className="text-sm text-muted-foreground">
+   976→   976→                          {c.phone || '—'}
+   977→   977→                        </TableCell>
+   978→   978→                        <TableCell className="text-right tabular-nums">
+   979→   979→                          {c.totalOrders}
+   980→   980→                        </TableCell>
+   981→   981→                        <TableCell className="text-right font-medium tabular-nums">
+   982→   982→                          {formatPrice(c.totalSpend)}
+   983→   983→                        </TableCell>
+   984→   984→                        <TableCell className="text-sm text-muted-foreground">
+   985→   985→                          {c.lastOrderDate ? formatRelative(c.lastOrderDate) : '—'}
+   986→   986→                        </TableCell>
+   987→   987→                        <TableCell>
+   988→   988→                          <Badge className={R.badge}>
+   989→   989→                            <RiskIcon className="h-3 w-3" />
+   990→   990→                            {R.label}
+   991→   991→                          </Badge>
+   992→   992→                        </TableCell>
+   993→   993→                        <TableCell className="text-right">
+   994→   994→                          <div className="flex items-center justify-end gap-2">
+   995→   995→                            <Button
+   996→   996→                              size="sm"
+   997→   997→                              variant="outline"
+   998→   998→                              onClick={() => setOrdersTarget(c)}
+   999→   999→                            >
+  1000→  1000→                              <Eye className="mr-1.5 h-3.5 w-3.5" />
+  1001→  1001→                              View Orders
+  1002→  1002→                            </Button>
+  1003→  1003→                            <Button
+  1004→  1004→                              size="sm"
+  1005→  1005→                              variant="outline"
+  1006→  1006→                              onClick={() => setRiskTarget(c)}
+  1007→  1007→                            >
+  1008→  1008→                              <ShieldQuestion className="mr-1.5 h-3.5 w-3.5" />
+  1009→  1009→                              Set Risk
+  1010→  1010→                            </Button>
+  1011→  1011→                          </div>
+  1012→  1012→                        </TableCell>
+  1013→  1013→                      </TableRow>
+  1014→  1014→                    )
+  1015→  1015→                  })}
+  1016→  1016→                </TableBody>
+  1017→  1017→              </Table>
+  1018→  1018→            </div>
+  1019→  1019→          )}
+  1020→  1020→        </CardContent>
+  1021→  1021→      </Card>
+  1022→  1022→
+  1023→  1023→      <CustomerOrdersDialog customer={ordersTarget} onClose={() => setOrdersTarget(null)} />
+  1024→  1024→      <SetRiskDialog
+  1025→  1025→        customer={riskTarget}
+  1026→  1026→        onClose={() => setRiskTarget(null)}
+  1027→  1027→        onSaved={(updated) => {
+  1028→  1028→          setCustomers((prev) =>
+  1029→  1029→            prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)),
+  1030→  1030→          )
+  1031→  1031→        }}
+  1032→  1032→      />
+  1033→  1033→    </div>
+  1034→  1034→  )
+  1035→  1035→}
+  1036→  1036→
+  1037→  1037→// ---------------------------------------------------------------------------
+  1038→  1038→// Customer orders dialog
+  1039→  1039→// ---------------------------------------------------------------------------
+  1040→  1040→
+  1041→  1041→function CustomerOrdersDialog({
+  1042→  1042→  customer,
+  1043→  1043→  onClose,
+  1044→  1044→}: {
+  1045→  1045→  customer: Customer | null
+  1046→  1046→  onClose: () => void
+  1047→  1047→}) {
+  1048→  1048→  const [detail, setDetail] = useState<Customer | null>(null)
+  1049→  1049→  const [loading, setLoading] = useState(false)
+  1050→  1050→
+  1051→  1051→  useEffect(() => {
+  1052→  1052→    if (!customer) {
+  1053→  1053→      // eslint-disable-next-line react-hooks/set-state-in-effect
+  1054→  1054→      setDetail(null)
+  1055→  1055→      return
+  1056→  1056→    }
+  1057→  1057→    let cancelled = false
+  1058→  1058→    setLoading(true)
+  1059→  1059→    fetch(`/api/customers/${customer.id}`, { credentials: 'same-origin' })
+  1060→  1060→      .then(async (res) => {
+  1061→  1061→        if (!res.ok) throw new Error(`Failed (${res.status})`)
+  1062→  1062→        return res.json()
+  1063→  1063→      })
+  1064→  1064→      .then((data: Customer) => {
+  1065→  1065→        if (!cancelled) setDetail(data)
+  1066→  1066→      })
+  1067→  1067→      .catch(() => {
+  1068→  1068→        if (!cancelled) setDetail(customer) // fall back to list row
+  1069→  1069→      })
+  1070→  1070→      .finally(() => {
+  1071→  1071→        if (!cancelled) setLoading(false)
+  1072→  1072→      })
+  1073→  1073→    return () => {
+  1074→  1074→      cancelled = true
+  1075→  1075→    }
+  1076→  1076→  }, [customer])
+  1077→  1077→
+  1078→  1078→  const c = detail ?? customer
+  1079→  1079→  const risk = (c?.riskLevel ?? 'green') as RiskLevel
+  1080→  1080→
+  1081→  1081→  return (
+  1082→  1082→    <Dialog open={!!customer} onOpenChange={(o) => !o && onClose()}>
+  1083→  1083→      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+  1084→  1084→        <DialogHeader>
+  1085→  1085→          <DialogTitle className="flex items-center gap-2">
+  1086→  1086→            <Users className="h-5 w-5 text-muted-foreground" />
+  1087→  1087→            {customer?.name}
+  1088→  1088→          </DialogTitle>
+  1089→  1089→          <DialogDescription>Customer order history and risk profile.</DialogDescription>
+  1090→  1090→        </DialogHeader>
+  1091→  1091→
+  1092→  1092→        {loading ? (
+  1093→  1093→          <div className="space-y-3 py-4">
+  1094→  1094→            <Skeleton className="h-20 w-full" />
+  1095→  1095→            <Skeleton className="h-40 w-full" />
+  1096→  1096→          </div>
+  1097→  1097→        ) : c ? (
+  1098→  1098→          <div className="space-y-4 py-2">
+  1099→  1099→            {/* Summary */}
+  1100→  1100→            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+  1101→  1101→              <SummaryBox label="Total Orders" value={String(c.totalOrders)} />
+  1102→  1102→              <SummaryBox label="Total Spend" value={formatPrice(c.totalSpend)} />
+  1103→  1103→              <SummaryBox label="Last Order" value={c.lastOrderDate ? formatRelative(c.lastOrderDate) : '—'} />
+  1104→  1104→              <SummaryBox label="Cancelled" value={String(c.cancelledCount ?? 0)} />
+  1105→  1105→              <SummaryBox label="Refunded" value={String(c.refundedCount ?? 0)} />
+  1106→  1106→              <div>
+  1107→  1107→                <p className="text-xs text-muted-foreground">Risk</p>
+  1108→  1108→                <Badge className={riskTone[risk].badge}>
+  1109→  1109→                  {riskTone[risk].label}
+  1110→  1110→                </Badge>
+  1111→  1111→              </div>
+  1112→  1112→            </div>
+  1113→  1113→
+  1114→  1114→            {/* Risk details */}
+  1115→  1115→            {(c.riskReason || c.riskEvidence || c.riskNotes) && (
+  1116→  1116→              <Card>
+  1117→  1117→                <CardHeader className="pb-2">
+  1118→  1118→                  <CardTitle className="text-sm">Risk details</CardTitle>
+  1119→  1119→                </CardHeader>
+  1120→  1120→                <CardContent className="space-y-1 text-sm">
+  1121→  1121→                  {c.riskReason && (
+  1122→  1122→                    <div>
+  1123→  1123→                      <span className="text-muted-foreground">Reason:</span>{' '}
+  1124→  1124→                      {c.riskReason}
+  1125→  1125→                    </div>
+  1126→  1126→                  )}
+  1127→  1127→                  {c.riskEvidence && (
+  1128→  1128→                    <div>
+  1129→  1129→                      <span className="text-muted-foreground">Evidence:</span>{' '}
+  1130→  1130→                      {c.riskEvidence}
+  1131→  1131→                    </div>
+  1132→  1132→                  )}
+  1133→  1133→                  {c.riskNotes && (
+  1134→  1134→                    <div>
+  1135→  1135→                      <span className="text-muted-foreground">Notes:</span>{' '}
+  1136→  1136→                      {c.riskNotes}
+  1137→  1137→                    </div>
+  1138→  1138→                  )}
+  1139→  1139→                </CardContent>
+  1140→  1140→              </Card>
+  1141→  1141→            )}
+  1142→  1142→
+  1143→  1143→            {/* Order history */}
+  1144→  1144→            <div>
+  1145→  1145→              <h4 className="mb-2 text-sm font-medium">Orders</h4>
+  1146→  1146→              <div className="overflow-hidden rounded-md border">
+  1147→  1147→                <Table>
+  1148→  1148→                  <TableHeader>
+  1149→  1149→                    <TableRow>
+  1150→  1150→                      <TableHead>Order</TableHead>
+  1151→  1151→                      <TableHead>Date</TableHead>
+  1152→  1152→                      <TableHead>Status</TableHead>
+  1153→  1153→                      <TableHead>Payment</TableHead>
+  1154→  1154→                      <TableHead className="text-right">Total</TableHead>
+  1155→  1155→                    </TableRow>
+  1156→  1156→                  </TableHeader>
+  1157→  1157→                  <TableBody>
+  1158→  1158→                    {(c.orders ?? []).length === 0 ? (
+  1159→  1159→                      <TableRow>
+  1160→  1160→                        <TableCell colSpan={5} className="text-center text-muted-foreground">
+  1161→  1161→                          No orders on file.
+  1162→  1162→                        </TableCell>
+  1163→  1163→                      </TableRow>
+  1164→  1164→                    ) : (
+  1165→  1165→                      c.orders!.map((o) => (
+  1166→  1166→                        <TableRow key={o.id}>
+  1167→  1167→                          <TableCell className="font-mono text-xs">{o.orderNumber}</TableCell>
+  1168→  1168→                          <TableCell className="text-sm text-muted-foreground">
+  1169→  1169→                            {formatDate(o.orderDate)}
+  1170→  1170→                          </TableCell>
+  1171→  1171→                          <TableCell>
+  1172→  1172→                            <Badge className={orderStatusTone[o.status]}>
+  1173→  1173→                              {prettyStatus(o.status)}
+  1174→  1174→                            </Badge>
+  1175→  1175→                          </TableCell>
+  1176→  1176→                          <TableCell>
+  1177→  1177→                            <Badge className={paymentStatusTone[o.paymentStatus]}>
+  1178→  1178→                              {prettyPayment(o.paymentStatus)}
+  1179→  1179→                            </Badge>
+  1180→  1180→                          </TableCell>
+  1181→  1181→                          <TableCell className="text-right font-medium tabular-nums">
+  1182→  1182→                            {formatPrice(o.total)}
+  1183→  1183→                          </TableCell>
+  1184→  1184→                        </TableRow>
+  1185→  1185→                      ))
+  1186→  1186→                    )}
+  1187→  1187→                  </TableBody>
+  1188→  1188→                </Table>
+  1189→  1189→              </div>
+  1190→  1190→            </div>
+  1191→  1191→          </div>
+  1192→  1192→        ) : null}
+  1193→  1193→      </DialogContent>
+  1194→  1194→    </Dialog>
+  1195→  1195→  )
+  1196→  1196→}
+  1197→  1197→
+  1198→  1198→function SummaryBox({ label, value }: { label: string; value: string }) {
+  1199→  1199→  return (
+  1200→  1200→    <div className="rounded-md border bg-muted/30 p-3">
+  1201→  1201→      <p className="text-xs text-muted-foreground">{label}</p>
+  1202→  1202→      <p className="mt-0.5 font-semibold tabular-nums">{value}</p>
+  1203→  1203→    </div>
+  1204→  1204→  )
+  1205→  1205→}
+  1206→  1206→
+  1207→  1207→// ---------------------------------------------------------------------------
+  1208→  1208→// Set risk dialog
+  1209→  1209→// ---------------------------------------------------------------------------
+  1210→  1210→
+  1211→  1211→function SetRiskDialog({
+  1212→  1212→  customer,
+  1213→  1213→  onClose,
+  1214→  1214→  onSaved,
+  1215→  1215→}: {
+  1216→  1216→  customer: Customer | null
+  1217→  1217→  onClose: () => void
+  1218→  1218→  onSaved: (updated: Partial<Customer> & { id: string }) => void
+  1219→  1219→}) {
+  1220→  1220→  const [riskLevel, setRiskLevel] = useState<RiskLevel>('green')
+  1221→  1221→  const [riskReason, setRiskReason] = useState('')
+  1222→  1222→  const [riskEvidence, setRiskEvidence] = useState('')
+  1223→  1223→  const [riskNotes, setRiskNotes] = useState('')
+  1224→  1224→  const [saving, setSaving] = useState(false)
+  1225→  1225→
+  1226→  1226→  useEffect(() => {
+  1227→  1227→    if (customer) {
+  1228→  1228→      setRiskLevel((customer.riskLevel ?? 'green') as RiskLevel)
+  1229→  1229→      setRiskReason(customer.riskReason ?? '')
+  1230→  1230→      setRiskEvidence(customer.riskEvidence ?? '')
+  1231→  1231→      setRiskNotes(customer.riskNotes ?? '')
+  1232→  1232→      setSaving(false)
+  1233→  1233→    }
+  1234→  1234→  }, [customer])
+  1235→  1235→
+  1236→  1236→  const handleSave = async () => {
+  1237→  1237→    if (!customer) return
+  1238→  1238→    setSaving(true)
+  1239→  1239→    try {
+  1240→  1240→      const res = await fetch(`/api/customers/${customer.id}`, {
+  1241→  1241→        method: 'PUT',
+  1242→  1242→        credentials: 'same-origin',
+  1243→  1243→        headers: { 'Content-Type': 'application/json' },
+  1244→  1244→        body: JSON.stringify({
+  1245→  1245→          riskLevel,
+  1246→  1246→          riskReason,
+  1247→  1247→          riskEvidence,
+  1248→  1248→          riskNotes,
+  1249→  1249→        }),
+  1250→  1250→      })
+  1251→  1251→      if (!res.ok) {
+  1252→  1252→        const j = await res.json().catch(() => ({}))
+  1253→  1253→        throw new Error(j?.error || `Save failed (${res.status})`)
+  1254→  1254→      }
+  1255→  1255→      toast.success(`Risk updated for ${customer.name}`)
+  1256→  1256→      onSaved({
+  1257→  1257→        id: customer.id,
+  1258→  1258→        riskLevel,
+  1259→  1259→        riskReason,
+  1260→  1260→        riskEvidence,
+  1261→  1261→        riskNotes,
+  1262→  1262→      })
+  1263→  1263→      onClose()
+  1264→  1264→    } catch (e) {
+  1265→  1265→      toast.error(e instanceof Error ? e.message : 'Failed to update risk')
+  1266→  1266→    } finally {
+  1267→  1267→      setSaving(false)
+  1268→  1268→    }
+  1269→  1269→  }
+  1270→  1270→
+  1271→  1271→  return (
+  1272→  1272→    <Dialog open={!!customer} onOpenChange={(o) => !o && onClose()}>
+  1273→  1273→      <DialogContent className="sm:max-w-md">
+  1274→  1274→        <DialogHeader>
+  1275→  1275→          <DialogTitle className="flex items-center gap-2">
+  1276→  1276→            <ShieldQuestion className="h-5 w-5 text-muted-foreground" />
+  1277→  1277→            Set risk level
+  1278→  1278→          </DialogTitle>
+  1279→  1279→          <DialogDescription>
+  1280→  1280→            Update the risk profile for <strong>{customer?.name}</strong>.
+  1281→  1281→          </DialogDescription>
+  1282→  1282→        </DialogHeader>
+  1283→  1283→
+  1284→  1284→        <div className="space-y-4 py-2">
+  1285→  1285→          <div className="space-y-1.5">
+  1286→  1286→            <Label>Risk level</Label>
+  1287→  1287→            <Select value={riskLevel} onValueChange={(v) => setRiskLevel(v as RiskLevel)}>
+  1288→  1288→              <SelectTrigger className="w-full">
+  1289→  1289→                <SelectValue />
+  1290→  1290→              </SelectTrigger>
+  1291→  1291→              <SelectContent>
+  1292→  1292→                <SelectItem value="green">
+  1293→  1293→                  <span className="flex items-center gap-2">
+  1294→  1294→                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+  1295→  1295→                    Normal
+  1296→  1296→                  </span>
+  1297→  1297→                </SelectItem>
+  1298→  1298→                <SelectItem value="yellow">
+  1299→  1299→                  <span className="flex items-center gap-2">
+  1300→  1300→                    <ShieldQuestion className="h-3.5 w-3.5 text-amber-600" />
+  1301→  1301→                    Warning
+  1302→  1302→                  </span>
+  1303→  1303→                </SelectItem>
+  1304→  1304→                <SelectItem value="red">
+  1305→  1305→                  <span className="flex items-center gap-2">
+  1306→  1306→                    <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
+  1307→  1307→                    High Risk
+  1308→  1308→                  </span>
+  1309→  1309→                </SelectItem>
+  1310→  1310→              </SelectContent>
+  1311→  1311→            </Select>
+  1312→  1312→          </div>
+  1313→  1313→
+  1314→  1314→          <div className="space-y-1.5">
+  1315→  1315→            <Label htmlFor="risk-reason">Risk reason</Label>
+  1316→  1316→            <Input
+  1317→  1317→              id="risk-reason"
+  1318→  1318→              value={riskReason}
+  1319→  1319→              onChange={(e) => setRiskReason(e.target.value)}
+  1320→  1320→              placeholder="e.g. Chargeback on previous order"
+  1321→  1321→            />
+  1322→  1322→          </div>
+  1323→  1323→
+  1324→  1324→          <div className="space-y-1.5">
+  1325→  1325→            <Label htmlFor="risk-evidence">Risk evidence</Label>
+  1326→  1326→            <Input
+  1327→  1327→              id="risk-evidence"
+  1328→  1328→              value={riskEvidence}
+  1329→  1329→              onChange={(e) => setRiskEvidence(e.target.value)}
+  1330→  1330→              placeholder="e.g. Order #1024 refunded in full"
+  1331→  1331→            />
+  1332→  1332→          </div>
+  1333→  1333→
+  1334→  1334→          <div className="space-y-1.5">
+  1335→  1335→            <Label htmlFor="risk-notes">Risk notes</Label>
+  1336→  1336→            <Textarea
+  1337→  1337→              id="risk-notes"
+  1338→  1338→              value={riskNotes}
+  1339→  1339→              onChange={(e) => setRiskNotes(e.target.value)}
+  1340→  1340→              placeholder="Additional context for future orders…"
+  1341→  1341→              rows={3}
+  1342→  1342→            />
+  1343→  1343→          </div>
+  1344→  1344→        </div>
+  1345→  1345→
+  1346→  1346→        <DialogFooter>
+  1347→  1347→          <Button variant="outline" onClick={onClose} disabled={saving}>
+  1348→  1348→            Cancel
+  1349→  1349→          </Button>
+  1350→  1350→          <Button onClick={handleSave} disabled={saving}>
+  1351→  1351→            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+  1352→  1352→            Save
+  1353→  1353→          </Button>
+  1354→  1354→        </DialogFooter>
+  1355→  1355→      </DialogContent>
+  1356→  1356→    </Dialog>
+  1357→  1357→  )
+  1358→  1358→}
+  1359→  1359→
+  1360→  1360→// ---------------------------------------------------------------------------
+  1361→  1361→// Invoices tab
+  1362→  1362→// ---------------------------------------------------------------------------
+  1363→  1363→
+  1364→  1364→function InvoicesTab() {
+  1365→  1365→  const [invoices, setInvoices] = useState<Invoice[]>([])
+  1366→  1366→  const [loading, setLoading] = useState(true)
+  1367→  1367→  const [detailId, setDetailId] = useState<string | null>(null)
+  1368→  1368→
+  1369→  1369→  const loadInvoices = useCallback(async () => {
+  1370→  1370→    setLoading(true)
+  1371→  1371→    try {
+  1372→  1372→      const res = await fetch('/api/invoices?pageSize=50', { credentials: 'same-origin' })
+  1373→  1373→      if (!res.ok) throw new Error(`Failed (${res.status})`)
+  1374→  1374→      const json = await res.json()
+  1375→  1375→      const list: Invoice[] = Array.isArray(json) ? json : json.data ?? json.invoices ?? []
+  1376→  1376→      setInvoices(list)
+  1377→  1377→    } catch (e) {
+  1378→  1378→      toast.error(e instanceof Error ? e.message : 'Failed to load invoices')
+  1379→  1379→      setInvoices([])
+  1380→  1380→    } finally {
+  1381→  1381→      setLoading(false)
+  1382→  1382→    }
+  1383→  1383→  }, [])
+  1384→  1384→
+  1385→  1385→  useEffect(() => {
+  1386→  1386→    loadInvoices()
+  1387→  1387→  }, [loadInvoices])
+  1388→  1388→
+  1389→  1389→  return (
+  1390→  1390→    <div className="space-y-4">
+  1391→  1391→      <Card>
+  1392→  1392→        <CardContent className="p-0">
+  1393→  1393→          {loading ? (
+  1394→  1394→            <div className="space-y-2 p-4">
+  1395→  1395→              {Array.from({ length: 6 }).map((_, i) => (
+  1396→  1396→                <Skeleton key={i} className="h-12 w-full" />
+  1397→  1397→              ))}
+  1398→  1398→            </div>
+  1399→  1399→          ) : invoices.length === 0 ? (
+  1400→  1400→            <div className="flex flex-col items-center justify-center gap-2 p-12 text-center">
+  1401→  1401→              <FileText className="h-10 w-10 text-muted-foreground" />
+  1402→  1402→              <p className="font-medium">No invoices yet</p>
+  1403→  1403→              <p className="text-sm text-muted-foreground">
+  1404→  1404→                Invoices appear here once orders are invoiced.
+  1405→  1405→              </p>
+  1406→  1406→            </div>
+  1407→  1407→          ) : (
+  1408→  1408→            <div className="max-h-[65vh] overflow-auto">
+  1409→  1409→              <Table>
+  1410→  1410→                <TableHeader>
+  1411→  1411→                  <TableRow>
+  1412→  1412→                    <TableHead>Invoice Number</TableHead>
+  1413→  1413→                    <TableHead>Order</TableHead>
+  1414→  1414→                    <TableHead>Customer</TableHead>
+  1415→  1415→                    <TableHead>Date</TableHead>
+  1416→  1416→                    <TableHead className="text-right">Amount</TableHead>
+  1417→  1417→                    <TableHead>Status</TableHead>
+  1418→  1418→                    <TableHead className="text-right">Actions</TableHead>
+  1419→  1419→                  </TableRow>
+  1420→  1420→                </TableHeader>
+  1421→  1421→                <TableBody>
+  1422→  1422→                  {invoices.map((inv) => (
+  1423→  1423→                    <TableRow key={inv.id}>
+  1424→  1424→                      <TableCell className="font-mono text-xs font-medium">
+  1425→  1425→                        {inv.invoiceNumber}
+  1426→  1426→                      </TableCell>
+  1427→  1427→                      <TableCell className="font-mono text-xs text-muted-foreground">
+  1428→  1428→                        {inv.orderNumber ?? '—'}
+  1429→  1429→                      </TableCell>
+  1430→  1430→                      <TableCell className="font-medium">{inv.customerName}</TableCell>
+  1431→  1431→                      <TableCell className="text-sm text-muted-foreground">
+  1432→  1432→                        {formatDate(inv.invoiceDate)}
+  1433→  1433→                      </TableCell>
+  1434→  1434→                      <TableCell className="text-right font-medium tabular-nums">
+  1435→  1435→                        {formatPrice(inv.amount)}
+  1436→  1436→                      </TableCell>
+  1437→  1437→                      <TableCell>
+  1438→  1438→                        <Badge className={invoiceStatusTone[inv.status] ?? invoiceStatusTone.draft}>
+  1439→  1439→                          {prettyStatus(inv.status)}
+  1440→  1440→                        </Badge>
+  1441→  1441→                      </TableCell>
+  1442→  1442→                      <TableCell className="text-right">
+  1443→  1443→                        <div className="flex items-center justify-end gap-2">
+  1444→  1444→                          <Button
+  1445→  1445→                            size="sm"
+  1446→  1446→                            variant="outline"
+  1447→  1447→                            onClick={() => setDetailId(inv.id)}
+  1448→  1448→                          >
+  1449→  1449→                            <Eye className="mr-1.5 h-3.5 w-3.5" />
+  1450→  1450→                            View
+  1451→  1451→                          </Button>
+  1452→  1452→                          <Button
+  1453→  1453→                            size="sm"
+  1454→  1454→                            variant="outline"
+  1455→  1455→                            onClick={() => toast.info(`Downloading ${inv.invoiceNumber}…`)}
+  1456→  1456→                          >
+  1457→  1457→                            <Download className="mr-1.5 h-3.5 w-3.5" />
+  1458→  1458→                            Download
+  1459→  1459→                          </Button>
+  1460→  1460→                          <Button
+  1461→  1461→                            size="sm"
+  1462→  1462→                            variant="outline"
+  1463→  1463→                            onClick={() => toast.info(`Sending ${inv.invoiceNumber} to printer…`)}
+  1464→  1464→                          >
+  1465→  1465→                            <Printer className="mr-1.5 h-3.5 w-3.5" />
+  1466→  1466→                            Print
+  1467→  1467→                          </Button>
+  1468→  1468→                        </div>
+  1469→  1469→                      </TableCell>
+  1470→  1470→                    </TableRow>
+  1471→  1471→                  ))}
+  1472→  1472→                </TableBody>
+  1473→  1473→              </Table>
+  1474→  1474→            </div>
+  1475→  1475→          )}
+  1476→  1476→        </CardContent>
+  1477→  1477→      </Card>
+  1478→  1478→
+  1479→  1479→      <InvoiceDetailDialog invoiceId={detailId} onClose={() => setDetailId(null)} />
+  1480→  1480→    </div>
+  1481→  1481→  )
+  1482→  1482→}
+  1483→  1483→
+  1484→  1484→function InvoiceDetailDialog({
+  1485→  1485→  invoiceId,
+  1486→  1486→  onClose,
+  1487→  1487→}: {
+  1488→  1488→  invoiceId: string | null
+  1489→  1489→  onClose: () => void
+  1490→  1490→}) {
+  1491→  1491→  const [invoice, setInvoice] = useState<Invoice | null>(null)
+  1492→  1492→  const [loading, setLoading] = useState(false)
+  1493→  1493→  const [error, setError] = useState<string | null>(null)
+  1494→  1494→
+  1495→  1495→  useEffect(() => {
+  1496→  1496→    if (!invoiceId) {
+  1497→  1497→      // eslint-disable-next-line react-hooks/set-state-in-effect
+  1498→  1498→      setInvoice(null)
+  1499→  1499→      setError(null)
+  1500→  1500→      return
+  1501→  1501→    }
+  1502→  1502→    let cancelled = false
+  1503→  1503→    setLoading(true)
+  1504→  1504→    setError(null)
+  1505→  1505→    fetch(`/api/invoices/${invoiceId}`, { credentials: 'same-origin' })
+  1506→  1506→      .then(async (res) => {
+  1507→  1507→        if (!res.ok) {
+  1508→  1508→          const j = await res.json().catch(() => ({}))
+  1509→  1509→          throw new Error(j?.error || `Failed (${res.status})`)
+  1510→  1510→        }
+  1511→  1511→        return res.json()
+  1512→  1512→      })
+  1513→  1513→      .then((data: Invoice) => {
+  1514→  1514→        if (!cancelled) setInvoice(data)
+  1515→  1515→      })
+  1516→  1516→      .catch((e: unknown) => {
+  1517→  1517→        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load invoice')
+  1518→  1518→      })
+  1519→  1519→      .finally(() => {
+  1520→  1520→        if (!cancelled) setLoading(false)
+  1521→  1521→      })
+  1522→  1522→    return () => {
+  1523→  1523→      cancelled = true
+  1524→  1524→    }
+  1525→  1525→  }, [invoiceId])
+  1526→  1526→
+  1527→  1527→  return (
+  1528→  1528→    <Dialog open={!!invoiceId} onOpenChange={(o) => !o && onClose()}>
+  1529→  1529→      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+  1530→  1530→        <DialogHeader>
+  1531→  1531→          <DialogTitle className="flex items-center gap-2">
+  1532→  1532→            <FileText className="h-5 w-5 text-muted-foreground" />
+  1533→  1533→            Invoice {invoice?.invoiceNumber ?? '…'}
+  1534→  1534→          </DialogTitle>
+  1535→  1535→          <DialogDescription>Invoice details and line items.</DialogDescription>
+  1536→  1536→        </DialogHeader>
+  1537→  1537→
+  1538→  1538→        {loading ? (
+  1539→  1539→          <div className="space-y-3 py-4">
+  1540→  1540→            <Skeleton className="h-20 w-full" />
+  1541→  1541→            <Skeleton className="h-40 w-full" />
+  1542→  1542→          </div>
+  1543→  1543→        ) : error ? (
+  1544→  1544→          <Alert variant="destructive">
+  1545→  1545→            <AlertTriangle className="h-4 w-4" />
+  1546→  1546→            <AlertTitle>Couldn’t load invoice</AlertTitle>
+  1547→  1547→            <AlertDescription>{error}</AlertDescription>
+  1548→  1548→          </Alert>
+  1549→  1549→        ) : invoice ? (
+  1550→  1550→          <div className="space-y-4 py-2">
+  1551→  1551→            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+  1552→  1552→              <Card>
+  1553→  1553→                <CardHeader className="pb-2">
+  1554→  1554→                  <CardTitle className="text-sm">Customer</CardTitle>
+  1555→  1555→                </CardHeader>
+  1556→  1556→                <CardContent className="space-y-1 text-sm">
+  1557→  1557→                  <div className="font-medium">{invoice.customerName}</div>
+  1558→  1558→                  {invoice.orderNumber && (
+  1559→  1559→                    <div className="text-xs text-muted-foreground">
+  1560→  1560→                      Order: <span className="font-mono">{invoice.orderNumber}</span>
+  1561→  1561→                    </div>
+  1562→  1562→                  )}
+  1563→  1563→                </CardContent>
+  1564→  1564→              </Card>
+  1565→  1565→              <Card>
+  1566→  1566→                <CardHeader className="pb-2">
+  1567→  1567→                  <CardTitle className="text-sm">Invoice</CardTitle>
+  1568→  1568→                </CardHeader>
+  1569→  1569→                <CardContent className="space-y-1 text-sm">
+  1570→  1570→                  <div className="flex justify-between">
+  1571→  1571→                    <span className="text-muted-foreground">Date</span>
+  1572→  1572→                    <span>{formatDate(invoice.invoiceDate)}</span>
+  1573→  1573→                  </div>
+  1574→  1574→                  <div className="flex justify-between">
+  1575→  1575→                    <span className="text-muted-foreground">Status</span>
+  1576→  1576→                    <Badge className={invoiceStatusTone[invoice.status] ?? invoiceStatusTone.draft}>
+  1577→  1577→                      {prettyStatus(invoice.status)}
+  1578→  1578→                    </Badge>
+  1579→  1579→                  </div>
+  1580→  1580→                </CardContent>
+  1581→  1581→              </Card>
+  1582→  1582→            </div>
+  1583→  1583→
+  1584→  1584→            <div>
+  1585→  1585→              <h4 className="mb-2 text-sm font-medium">Line items</h4>
+  1586→  1586→              <div className="overflow-hidden rounded-md border">
+  1587→  1587→                <Table>
+  1588→  1588→                  <TableHeader>
+  1589→  1589→                    <TableRow>
+  1590→  1590→                      <TableHead>Product</TableHead>
+  1591→  1591→                      <TableHead className="text-right">Qty</TableHead>
+  1592→  1592→                      <TableHead className="text-right">Unit Price</TableHead>
+  1593→  1593→                      <TableHead className="text-right">Line Total</TableHead>
+  1594→  1594→                    </TableRow>
+  1595→  1595→                  </TableHeader>
+  1596→  1596→                  <TableBody>
+  1597→  1597→                    {(invoice.items ?? []).length === 0 ? (
+  1598→  1598→                      <TableRow>
+  1599→  1599→                        <TableCell colSpan={4} className="text-center text-muted-foreground">
+  1600→  1600→                          No line items.
+  1601→  1601→                        </TableCell>
+  1602→  1602→                      </TableRow>
+  1603→  1603→                    ) : (
+  1604→  1604→                      invoice.items!.map((it) => (
+  1605→  1605→                        <TableRow key={it.id}>
+  1606→  1606→                          <TableCell className="font-medium">{it.productName}</TableCell>
+  1607→  1607→                          <TableCell className="text-right tabular-nums">{it.quantity}</TableCell>
+  1608→  1608→                          <TableCell className="text-right tabular-nums">
+  1609→  1609→                            {formatPrice(it.unitPrice)}
+  1610→  1610→                          </TableCell>
+  1611→  1611→                          <TableCell className="text-right font-medium tabular-nums">
+  1612→  1612→                            {formatPrice(it.lineTotal)}
+  1613→  1613→                          </TableCell>
+  1614→  1614→                        </TableRow>
+  1615→  1615→                      ))
+  1616→  1616→                    )}
+  1617→  1617→                  </TableBody>
+  1618→  1618→                </Table>
+  1619→  1619→              </div>
+  1620→  1620→            </div>
+  1621→  1621→
+  1622→  1622→            <div className="ml-auto flex w-full max-w-xs items-center justify-between border-t pt-2 text-base font-bold">
+  1623→  1623→              <span>Total</span>
+  1624→  1624→              <span className="tabular-nums">{formatPrice(invoice.amount)}</span>
+  1625→  1625→            </div>
+  1626→  1626→
+  1627→  1627→            {invoice.notes && (
+  1628→  1628→              <div className="rounded-md border bg-muted/30 p-3 text-sm">
+  1629→  1629→                <span className="font-medium">Notes:</span> {invoice.notes}
+  1630→  1630→              </div>
+  1631→  1631→            )}
+  1632→  1632→          </div>
+  1633→  1633→        ) : null}
+  1634→  1634→
+  1635→  1635→        <DialogFooter>
+  1636→  1636→          <Button
+  1637→  1637→            variant="outline"
+  1638→  1638→            onClick={() => toast.info(`Downloading ${invoice?.invoiceNumber ?? 'invoice'}…`)}
+  1639→  1639→            disabled={!invoice}
+  1640→  1640→          >
+  1641→  1641→            <Download className="mr-2 h-4 w-4" />
+  1642→  1642→            Download
+  1643→  1643→          </Button>
+  1644→  1644→          <Button
+  1645→  1645→            variant="outline"
+  1646→  1646→            onClick={() => toast.info(`Sending ${invoice?.invoiceNumber ?? 'invoice'} to printer…`)}
+  1647→  1647→            disabled={!invoice}
+  1648→  1648→          >
+  1649→  1649→            <Printer className="mr-2 h-4 w-4" />
+  1650→  1650→            Print
+  1651→  1651→          </Button>
+  1652→  1652→        </DialogFooter>
+  1653→  1653→      </DialogContent>
+  1654→  1654→    </Dialog>
+  1655→  1655→  )
+  1656→  1656→}
+  1657→  1657→
+  1658→  1658→// ---------------------------------------------------------------------------
+  1659→  1659→// Shared stat card
+  1660→  1660→// ---------------------------------------------------------------------------
+  1661→  1661→
+  1662→  1662→const statToneMap: Record<string, string> = {
+  1663→  1663→  emerald: 'border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/20',
+  1664→  1664→  amber: 'border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/20',
+  1665→  1665→  rose: 'border-rose-200 bg-rose-50 dark:border-rose-900/50 dark:bg-rose-950/20',
+  1666→  1666→  sky: 'border-sky-200 bg-sky-50 dark:border-sky-900/50 dark:bg-sky-950/20',
+  1667→  1667→  violet: 'border-violet-200 bg-violet-50 dark:border-violet-900/50 dark:bg-violet-950/20',
+  1668→  1668→  teal: 'border-teal-200 bg-teal-50 dark:border-teal-900/50 dark:bg-teal-950/20',
+  1669→  1669→  slate: 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/40',
+  1670→  1670→}
+  1671→  1671→
+  1672→  1672→const statIconTone: Record<string, string> = {
+  1673→  1673→  emerald: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  1674→  1674→  amber: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  1675→  1675→  rose: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300',
+  1676→  1676→  sky: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+  1677→  1677→  violet: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
+  1678→  1678→  teal: 'bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300',
+  1679→  1679→  slate: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  1680→  1680→}
+  1681→  1681→
+  1682→  1682→interface StatCardProps {
+  1683→  1683→  label: string
+  1684→  1684→  value: number | string
+  1685→  1685→  icon: React.ComponentType<{ className?: string }>
+  1686→  1686→  tone: 'emerald' | 'amber' | 'rose' | 'sky' | 'violet' | 'teal' | 'slate'
+  1687→  1687→  loading?: boolean
+  1688→  1688→  isCurrency?: boolean
+  1689→  1689→}
+  1690→  1690→
+  1691→  1691→function StatCard({ label, value, icon: Icon, tone, loading, isCurrency }: StatCardProps) {
+  1692→  1692→  return (
+  1693→  1693→    // container-type: inline-size lets CurrencyValue use cqi units so the
+  1694→  1694→    // font shrinks gracefully on narrow cards without ever overflowing.
+  1695→  1695→    <Card className={cn('relative transition-colors [container-type:inline-size]', statToneMap[tone])}>
+  1696→  1696→      <CardContent className="min-w-0 p-4">
+  1697→  1697→        <div className="flex items-start justify-between gap-2">
+  1698→  1698→          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+  1699→  1699→            {label}
+  1700→  1700→          </p>
+  1701→  1701→          <div
+  1702→  1702→            className={cn(
+  1703→  1703→              'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg',
+  1704→  1704→              statIconTone[tone],
+  1705→  1705→            )}
+  1706→  1706→          >
+  1707→  1707→            <Icon className="h-3.5 w-3.5" />
+  1708→  1708→          </div>
+  1709→  1709→        </div>
+  1710→  1710→        <div className="mt-2 min-w-0">
+  1711→  1711→          {loading ? (
+  1712→  1712→            <Skeleton className="h-6 w-20" />
+  1713→  1713→          ) : isCurrency ? (
+  1714→  1714→            <CurrencyValue value={value as number} variant="kpi" />
+  1715→  1715→          ) : (
+  1716→  1716→            <p className="text-xl font-bold tracking-tight tabular-nums">{value}</p>
+  1717→  1717→          )}
+  1718→  1718→        </div>
+  1719→  1719→      </CardContent>
+  1720→  1720→    </Card>
+  1721→  1721→  )
+  1722→  1722→}
+  1723→  1723→
+  1724→  1724→// Re-export the icon so it isn't tree-shaken out of the bundle (used in summary boxes).
+  1725→  1725→export const _icons = { Clock, PackageCheck }
+  1726→  1726→

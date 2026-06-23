@@ -316,6 +316,7 @@ export interface Product {
   totalWarehouses: number
   lowStockThreshold: number
   isVisible: boolean
+  isDiscontinued: boolean
   primaryImageUrl: string | null
   departmentId: string | null
   categoryId: string | null
@@ -376,6 +377,7 @@ export interface ProductInput {
   totalWarehouses?: number
   lowStockThreshold?: number
   isVisible?: boolean
+  isDiscontinued?: boolean
   departmentId?: string | null
   categoryId?: string | null
   brandId?: string | null
@@ -496,12 +498,28 @@ export interface ImportPreviewResponse {
 
 export interface ImportResultResponse {
   imported: number
+  updated: number
   skipped: number
   errors: number
   totalRows: number
+  mode: ImportMode
+  matchBy: ImportMatchBy
   errorDetails: { rowIndex: number; message: string }[]
   importLogId: string
 }
+
+// Import mode controls how the Excel processor handles rows whose matchBy
+// key already exists in the database.
+//   create  — only insert new products; duplicates are skipped/errored
+//   update  — only update existing products; new rows are skipped/errored
+//   upsert  — insert new products AND update existing ones
+export type ImportMode = 'create' | 'update' | 'upsert'
+
+// Field used to match an Excel row to an existing Product for update/upsert.
+//   ndNumber — match by Product.ndNumber (may match multiple; first wins)
+//   barcode  — match by Product.barcode (unique; most precise)
+//   itemCode — match by Product.itemCode (unique)
+export type ImportMatchBy = 'ndNumber' | 'barcode' | 'itemCode'
 
 export interface UploadImageResponse {
   imageUrl: string

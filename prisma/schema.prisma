@@ -73,6 +73,9 @@ model Product {
   totalWarehouses           Int      @default(0)
   lowStockThreshold         Int      @default(10)
   isVisible                 Boolean  @default(true)
+  // Discontinued products are invisible on the website AND hidden from
+  // internal lists by default (staff can still find them via a filter).
+  isDiscontinued            Boolean  @default(false)
   // Keep a denormalized primary image url for fast list rendering.
   primaryImageUrl           String?
   // Mandatory hierarchy: every product belongs to one department + category.
@@ -208,8 +211,11 @@ model ImportLog {
   fileName    String
   totalRows   Int
   imported    Int
+  updated     Int      @default(0)
   skipped     Int
   errors      Int
+  mode        String   @default("create")    // create | update | upsert
+  matchBy     String   @default("barcode")   // ndNumber | barcode | itemCode
   status      String   @default("completed")
   createdAt   DateTime @default(now())
 }
@@ -654,6 +660,9 @@ model Customer {
   riskNotes       String?
   riskFlaggedBy   String?
   riskFlaggedAt   DateTime?
+  // General operational notes (free text).  Used by staff to record things
+  // like "Wrong address provided", "COD refused twice", "VIP customer".
+  notes           String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

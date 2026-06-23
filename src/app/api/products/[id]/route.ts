@@ -107,6 +107,7 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
       totalWarehouses: (input.shuwaikhShowroom ?? 0) + (input.shuwaikhBasement ?? 0),
       lowStockThreshold: input.lowStockThreshold ?? existing.lowStockThreshold,
       isVisible: input.isVisible ?? existing.isVisible,
+      isDiscontinued: input.isDiscontinued ?? existing.isDiscontinued,
       primaryImageUrl:
         input.images?.find((i) => i.isPrimary)?.imageUrl ?? input.images?.[0]?.imageUrl ?? null,
       departmentId: input.departmentId ?? null,
