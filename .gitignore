@@ -52,3 +52,18 @@ prompt
 server.log
 # Skills directory
 /skills/
+
+# database files
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+db/
+
+# build output
+/dist
+
+# temporary exports
+/public/uploads/products/*.xlsx
+backup-*.json
+proof-*.png
