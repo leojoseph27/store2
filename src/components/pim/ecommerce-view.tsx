@@ -902,7 +902,7 @@ function deriveStats(orders: Order[]): OrderStats {
     if (o.status === 'out_for_delivery') stats.outForDelivery!++
     if (o.status === 'delivered') {
       stats.delivered!++
-      stats.totalRevenue! += o.total
+      stats.totalRevenue! += o.grandTotal ?? o.total
     }
     if (o.status === 'cancelled') stats.cancelled!++
   }
@@ -1515,7 +1515,7 @@ function CustomerOrdersDialog({
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right font-medium tabular-nums">
-                            {formatPrice(o.total)}
+                            {formatPrice(o.grandTotal ?? o.total)}
                           </TableCell>
                         </TableRow>
                       ))

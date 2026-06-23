@@ -1275,3 +1275,26 @@ Data integrity: 0 issues across 40 products, 25 customers, 44 orders, 36 invoice
 Stock lifecycle: 5/5 passed.
 API health: all routes return 200.
 Dev log: 0 errors (404/500).
+
+---
+Task ID: defect-verification
+Agent: main
+Task: Post-Audit Verification of Previously Reported Defects
+
+Work Log:
+- Phase 1 (Orders Proof): Queried all 44 orders from DB. Printed table with Order Number, Customer Name, Subtotal, Discount, Tax, Shipping, Total for every order. Result: 0 blank customers, 0 blank totals. Every order has a populated customer name (e.g., "Fatima Ibrahim", "Fahad Al-Otaibi") and a populated grandTotal (e.g., 287.5, 5122.4).
+- Phase 2 (Invoice Proof): Queried all 36 invoices from DB. Printed table with Invoice Number, Order Number, Customer Name, Amount for every invoice. Result: 0 blank customers, 0 blank orders, 0 blank totals. Every invoice has customer name, order number, and amount populated.
+- Phase 3 (API Proof): Showed actual JSON responses for GET /api/orders, GET /api/orders/[id], GET /api/invoices, GET /api/invoices/[id]. All responses include: customer object (firstName, lastName, email, phone), grandTotal, subtotal, tax, shipping, discount, items array, invoices array. All fields populated — no nulls or blanks.
+- Phase 4 (UI Proof): Opened Orders tab, Order Detail dialog, Invoices tab, Invoice Detail dialog via Agent Browser. FOUND A REAL BUG: the Orders table showed blank customer names and "—" for totals because the UI code read `o.customerName` (flat field that doesn't exist in the API response) and `o.total` (should be `o.grandTotal`). FIXED: Updated the Order interface to include nested `customer` object, changed all rendering to use `customerDisplayName(o)` helper (which falls back to customer.firstName + lastName), and changed all total references from `o.total` to `o.grandTotal ?? o.total`. Verified fix: Orders table now shows "Fahad Al-Otaibi" + "KWD 5,122.400", Order Detail shows customer name + email + phone + line items + subtotal + total, Invoices tab shows invoice numbers + customer names + amounts, Invoice Detail shows all fields populated.
+- Phase 5 (Relation Proof): Verified Order.customerId exists for 44/44 orders (0 missing), Order.customer resolves for 44/44 (0 broken), Invoice.orderId exists for 36/36 (0 missing), Invoice.order resolves for 36/36 (0 broken), Invoice→Order.customerId exists for 36/36 (0 missing).
+- Phase 6 (Final Verdict): 0 orders with blank customer names, 0 orders with blank totals, 0 invoices with blank customer names, 0 invoices with blank totals. ZERO FAILURES.
+
+Root cause of the previously reported defect:
+The Orders tab UI code used `o.customerName` (a flat convenience field) and `o.total` (an alias) but the API serializer returns the nested `customer: { firstName, lastName }` object and `grandTotal` (not `total`). The `customerDisplayName()` helper function existed but wasn't being called — the code referenced the flat field directly. The invoice serializer already added flat `customerName` and `orderNumber` fields (fixed in a previous session), but the order serializer did not. Rather than modifying the API serializer, the fix was to update the UI to use the existing `customerDisplayName()` helper and `grandTotal` field.
+
+Files modified:
+- src/components/pim/ecommerce-view.tsx — Updated Order interface to include nested customer object + grandTotal/invoices/riskOverride fields. Changed 6 rendering locations: orders table customer cell (o.customerName → customerDisplayName(o)), orders table total cell (o.total → o.grandTotal ?? o.total), order detail customer cell (order.customerName → customerDisplayName(order)), order detail customer email/phone (order.customerEmail/Phone → order.customer.email/phone), order detail subtotal/total (order.total → order.grandTotal ?? order.total), deriveStats totalRevenue (o.total → o.grandTotal ?? o.total), customer orders dialog total (o.total → o.grandTotal ?? o.total), risk inference (order.customerName → order.customer.riskLevel).
+
+Lint: 0 errors, 0 warnings.
+Data integrity: 0 issues.
+Dev log: 0 errors (404/500) after full UI test.
