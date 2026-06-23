@@ -1,15 +1,14 @@
 'use client'
 
 import {
-  Boxes, LayoutDashboard, Package, Upload, Plus, FileSpreadsheet,
-  FolderTree, Tags, ClipboardCheck, Award, Warehouse, Truck,
-  ShoppingCart, ClipboardList, Shield, Users, Activity, LogOut,
+  Boxes, LayoutDashboard, Package, HeartPulse,
+  ShoppingCart, ClipboardList, Upload,
+  Settings as SettingsIcon, Plus, LogOut,
 } from 'lucide-react'
 import { useApp, type View } from '@/lib/store'
 import { can, ROLE_LABELS, type Permission } from '@/lib/rbac'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 
 interface NavItem {
@@ -21,23 +20,12 @@ interface NavItem {
 
 const NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'review', label: 'Review Queue', icon: ClipboardCheck, permission: 'products.view' },
-  { id: 'departments', label: 'Departments', icon: FolderTree, permission: 'catalog.view' },
-  { id: 'categories', label: 'Categories', icon: Tags, permission: 'catalog.view' },
-  { id: 'brands', label: 'Brands', icon: Award, permission: 'catalog.view' },
   { id: 'products', label: 'Products', icon: Package, permission: 'products.view' },
+  { id: 'catalog-health', label: 'Catalog Health', icon: HeartPulse, permission: 'products.view' },
   { id: 'inventory', label: 'Inventory', icon: ClipboardList, permission: 'inventory.view' },
-  { id: 'warehouses', label: 'Warehouses', icon: Warehouse, permission: 'warehouses.view' },
-  { id: 'suppliers', label: 'Suppliers', icon: Truck, permission: 'suppliers.view' },
-  { id: 'purchase-orders', label: 'Purchase Orders', icon: ShoppingCart, permission: 'purchase_orders.view' },
-  { id: 'import', label: 'Import / Export', icon: Upload, permission: 'imports.run' },
-  { id: 'exports', label: 'Export Center', icon: FileSpreadsheet, permission: 'exports.create' },
-]
-
-const ADMIN_NAV: NavItem[] = [
-  { id: 'production', label: 'Production', icon: Activity, permission: 'analytics.view' },
-  { id: 'audit', label: 'Audit Log', icon: Shield, permission: 'audit.view' },
-  { id: 'users', label: 'Users & Roles', icon: Users, permission: 'users.manage' },
+  { id: 'ecommerce', label: 'Ecommerce', icon: ShoppingCart, permission: 'analytics.view' },
+  { id: 'import', label: 'Import', icon: Upload, permission: 'imports.run' },
+  { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ]
 
 interface SidebarProps {
@@ -50,7 +38,6 @@ export function Sidebar({ mobileOpen, onClose, user }: SidebarProps) {
   const view = useApp((s) => s.view)
   const setView = useApp((s) => s.setView)
   const openEditor = useApp((s) => s.openEditor)
-  const router = useRouter()
 
   const go = (v: View) => {
     setView(v)
@@ -60,12 +47,10 @@ export function Sidebar({ mobileOpen, onClose, user }: SidebarProps) {
   const handleLogout = async () => {
     await fetch('/api/auth/login', { method: 'DELETE' })
     toast.success('Signed out')
-    router.push('/login')
-    router.refresh()
+    window.location.replace('/login')
   }
 
   const visibleNav = NAV.filter((item) => !item.permission || can(user.role, item.permission))
-  const visibleAdmin = ADMIN_NAV.filter((item) => !item.permission || can(user.role, item.permission))
 
   return (
     <>
@@ -78,7 +63,7 @@ export function Sidebar({ mobileOpen, onClose, user }: SidebarProps) {
       )}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r bg-sidebar text-sidebar-foreground transition-transform duration-200 lg:static lg:translate-x-0',
+          'fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r bg-sidebar text-sidebar-foreground transition-transform duration-200 lg:static lg:h-full lg:translate-x-0',
           mobileOpen ? 'translate-x-0' : '-translate-x-full',
         )}
       >
@@ -92,8 +77,8 @@ export function Sidebar({ mobileOpen, onClose, user }: SidebarProps) {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-          <p className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-3">
+          <p className="px-3 pb-1 pt-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             Workspace
           </p>
           {visibleNav.map((item) => {
@@ -116,35 +101,8 @@ export function Sidebar({ mobileOpen, onClose, user }: SidebarProps) {
             )
           })}
 
-          {visibleAdmin.length > 0 && (
-            <>
-              <p className="px-3 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Administration
-              </p>
-              {visibleAdmin.map((item) => {
-                const Icon = item.icon
-                const active = view === item.id
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => go(item.id)}
-                    className={cn(
-                      'flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                      active
-                        ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                        : 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
-                    )}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {item.label}
-                  </button>
-                )
-              })}
-            </>
-          )}
-
           {can(user.role, 'products.create') && (
-            <div className="px-3 pt-4">
+            <div className="px-1 pt-4">
               <Button
                 onClick={() => {
                   openEditor(null)
@@ -160,7 +118,6 @@ export function Sidebar({ mobileOpen, onClose, user }: SidebarProps) {
           )}
         </nav>
 
-        {/* User panel */}
         <div className="border-t p-3">
           <div className="flex items-center gap-2.5 rounded-md bg-sidebar-accent/40 p-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">

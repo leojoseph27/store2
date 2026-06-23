@@ -1,8 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { Loader2, Boxes, LogIn } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Loader2, Boxes, LogIn, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,10 +9,41 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 export default function LoginPage() {
-  const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const [checking, setChecking] = useState(true)
+  const [mustReauth, setMustReauth] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/auth/me')
+      .then((r) => r.json())
+      .then((d) => {
+        if (cancelled) return
+        if (d.user) {
+          setMustReauth(true)
+          setEmail(d.user.email)
+        }
+      })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setChecking(false) })
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return
+      setChecking(true)
+      fetch('/api/auth/me')
+        .then((r) => r.json())
+        .then((d) => { setMustReauth(!!d.user); if (d.user) setEmail(d.user.email) })
+        .catch(() => setMustReauth(false))
+        .finally(() => setChecking(false))
+    }
+    window.addEventListener('pageshow', handlePageShow)
+    return () => window.removeEventListener('pageshow', handlePageShow)
+  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -25,18 +55,22 @@ export default function LoginPage() {
         body: JSON.stringify({ email, password }),
       })
       const data = await res.json()
-      if (!res.ok) {
-        toast.error(data.error || 'Login failed')
-        return
-      }
+      if (!res.ok) { toast.error(data.error || 'Login failed'); return }
       toast.success(`Welcome back, ${data.firstName}!`)
-      router.push('/')
-      router.refresh()
+      window.location.replace('/')
     } catch {
       toast.error('Network error')
     } finally {
       setLoading(false)
     }
+  }
+
+  if (checking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-muted/30">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    )
   }
 
   return (
@@ -50,29 +84,23 @@ export default function LoginPage() {
           <CardDescription>Sign in to the Product Master Database</CardDescription>
         </CardHeader>
         <CardContent>
+          {mustReauth && (
+            <div className="mb-4 flex items-start gap-2.5 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <p className="font-semibold">Re-authentication required</p>
+                <p className="mt-0.5">For security, you must re-enter your password to return to the dashboard.</p>
+              </div>
+            </div>
+          )}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@pim.local"
-                required
-                autoFocus
-              />
+              <Input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@pim.local" required autoFocus={!mustReauth} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
-                required
-              />
+              <Input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••••••" required autoFocus={mustReauth} />
             </div>
             <Button type="submit" className="w-full gap-1.5" disabled={loading}>
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}

@@ -31,6 +31,7 @@ import {
   type Warehouse,
 } from '@/lib/api-client'
 import { useApp } from '@/lib/store'
+import { QuickStockUpdate } from '@/components/pim/quick-stock-update'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -111,7 +112,7 @@ const TX_TYPE_TONE: Record<string, string> = {
 export function InventoryView() {
   const [dashboard, setDashboard] = useState<InventoryDashboard | null>(null)
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState('ledger')
+  const [tab, setTab] = useState('stock')
   // Bump this counter to refresh dashboard + tab data after any mutation.
   const [refreshKey, setRefreshKey] = useState(0)
   const bump = useCallback(() => setRefreshKey((k) => k + 1), [])
@@ -203,30 +204,30 @@ export function InventoryView() {
       {/* Top stocked products */}
       <TopStocked dashboard={dashboard} loading={loading} />
 
-      {/* Tabs: Ledger / Transfers / Adjustments */}
+      {/* Tabs: Stock / Adjustments / Quick Stock Update */}
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="ledger" className="gap-1.5">
+        <TabsList className="flex-wrap">
+          <TabsTrigger value="stock" className="gap-1.5">
             <ClipboardList className="h-4 w-4" />
-            Ledger
-          </TabsTrigger>
-          <TabsTrigger value="transfers" className="gap-1.5">
-            <ArrowLeftRight className="h-4 w-4" />
-            Transfers
+            Stock
           </TabsTrigger>
           <TabsTrigger value="adjustments" className="gap-1.5">
             <TrendingUp className="h-4 w-4" />
             Adjustments
           </TabsTrigger>
+          <TabsTrigger value="quick-stock" className="gap-1.5">
+            <WarehouseIcon className="h-4 w-4" />
+            Quick Stock Update
+          </TabsTrigger>
         </TabsList>
-        <TabsContent value="ledger">
+        <TabsContent value="stock">
           <LedgerTab refreshKey={refreshKey} />
-        </TabsContent>
-        <TabsContent value="transfers">
-          <TransfersTab refreshKey={refreshKey} onChanged={bump} />
         </TabsContent>
         <TabsContent value="adjustments">
           <AdjustmentsTab onChanged={bump} />
+        </TabsContent>
+        <TabsContent value="quick-stock">
+          <QuickStockUpdate />
         </TabsContent>
       </Tabs>
     </div>

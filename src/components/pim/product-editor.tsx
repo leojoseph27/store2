@@ -151,7 +151,7 @@ function toFormValues(p: Product): FormValues {
     itemCode: p.itemCode ?? '',
     shuwaikhShowroom: p.shuwaikhShowroom.toString(),
     shuwaikhBasement: p.shuwaikhBasement.toString(),
-    totalWarehouses: p.totalWarehouses.toString(),
+    totalWarehouses: (p.shuwaikhShowroom + p.shuwaikhBasement).toString(),
     departmentId: p.departmentId ?? '',
     categoryId: p.categoryId ?? '',
     brandId: p.brandId ?? '',
@@ -357,8 +357,10 @@ export function ProductEditor() {
             </p>
             <Input
               {...register('productName', { required: true })}
-              placeholder="Product Name"
-              className="h-9 border-0 px-0 text-lg font-semibold shadow-none focus-visible:ring-0"
+              placeholder="Type product name…"
+              className="h-10 border-b border-transparent px-0 text-lg font-semibold shadow-none transition-colors focus-visible:border-primary focus-visible:ring-0 hover:border-muted-foreground/30 rounded-none"
+              aria-label="Product Name"
+              autoComplete="off"
             />
             {errors.productName && <p className="text-xs text-destructive">Product name is required</p>}
             <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
@@ -763,27 +765,31 @@ export function ProductEditor() {
             </CardHeader>
             <CardContent className="space-y-4">
               <Field label="Shuwaikh Showroom">
-                <Input type="number" {...register('shuwaikhShowroom')} />
+                <Input type="number" {...register('shuwaikhShowroom', {
+                  onChange: (e) => {
+                    const sr = Number(e.target.value) || 0
+                    const bs = Number(watch('shuwaikhBasement')) || 0
+                    setValue('totalWarehouses', String(sr + bs))
+                  }
+                })} />
               </Field>
               <Field label="Shuwaikh Basement (السرداب)">
-                <Input type="number" {...register('shuwaikhBasement')} />
+                <Input type="number" {...register('shuwaikhBasement', {
+                  onChange: (e) => {
+                    const bs = Number(e.target.value) || 0
+                    const sr = Number(watch('shuwaikhShowroom')) || 0
+                    setValue('totalWarehouses', String(sr + bs))
+                  }
+                })} />
               </Field>
-              <Field label="Total Warehouses">
-                <Input type="number" {...register('totalWarehouses')} />
+              <Field label="Total Stock">
+                <Input
+                  type="number"
+                  {...register('totalWarehouses')}
+                  readOnly
+                  className="bg-muted/50 cursor-not-allowed"
+                />
               </Field>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="w-full"
-                onClick={() => {
-                  const sr = Number(watch('shuwaikhShowroom')) || 0
-                  const bs = Number(watch('shuwaikhBasement')) || 0
-                  setValue('totalWarehouses', String(sr + bs))
-                }}
-              >
-                Sum showroom + basement
-              </Button>
             </CardContent>
           </Card>
 
