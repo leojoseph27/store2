@@ -13,6 +13,7 @@ import {
 import { toast } from 'sonner'
 import { api, ApiError, type InventoryDashboard } from '@/lib/api-client'
 import { formatPrice, formatNumber } from '@/lib/format'
+import { CurrencyValue } from '@/components/pim/currency-value'
 import { cn } from '@/lib/utils'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -122,22 +123,24 @@ export function ValuationView() {
         </div>
       ) : (
         <>
-          {/* Three big stat cards */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Card className={cn('border', cardTone.emerald)}>
-              <CardContent className="p-6">
+          {/* Three big stat cards — 1 col on mobile/tablet, 3 cols on large
+              screens.  Using 1 col up to lg keeps currency values readable
+              (a 3-col layout at 1024px gives only ~143px per card). */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <Card className={cn('relative border [container-type:inline-size]', cardTone.emerald)}>
+              <CardContent className="min-w-0 p-6">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
                       Total Inventory Value
                     </p>
-                    <p className="mt-1 text-3xl font-bold tracking-tight">
-                      {formatPrice(totalValue)}
-                    </p>
+                    <div className="mt-1">
+                      <CurrencyValue value={totalValue} variant="kpi" />
+                    </div>
                   </div>
                   <div
                     className={cn(
-                      'flex h-10 w-10 items-center justify-center rounded-lg',
+                      'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
                       iconTone.emerald,
                     )}
                   >
@@ -150,20 +153,20 @@ export function ValuationView() {
               </CardContent>
             </Card>
 
-            <Card className={cn('border', cardTone.sky)}>
-              <CardContent className="p-6">
+            <Card className={cn('relative border [container-type:inline-size]', cardTone.sky)}>
+              <CardContent className="min-w-0 p-6">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-medium text-sky-700 dark:text-sky-300">
                       Total Units
                     </p>
-                    <p className="mt-1 text-3xl font-bold tracking-tight">
+                    <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums">
                       {formatNumber(totalUnits)}
                     </p>
                   </div>
                   <div
                     className={cn(
-                      'flex h-10 w-10 items-center justify-center rounded-lg',
+                      'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
                       iconTone.sky,
                     )}
                   >
@@ -176,20 +179,20 @@ export function ValuationView() {
               </CardContent>
             </Card>
 
-            <Card className={cn('border', cardTone.violet)}>
-              <CardContent className="p-6">
+            <Card className={cn('relative border [container-type:inline-size]', cardTone.violet)}>
+              <CardContent className="min-w-0 p-6">
                 <div className="flex items-start justify-between gap-3">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-medium text-violet-700 dark:text-violet-300">
                       Avg Value per Unit
                     </p>
-                    <p className="mt-1 text-3xl font-bold tracking-tight">
-                      {formatPrice(avgPerUnit)}
-                    </p>
+                    <div className="mt-1">
+                      <CurrencyValue value={avgPerUnit} variant="kpi" />
+                    </div>
                   </div>
                   <div
                     className={cn(
-                      'flex h-10 w-10 items-center justify-center rounded-lg',
+                      'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
                       iconTone.violet,
                     )}
                   >

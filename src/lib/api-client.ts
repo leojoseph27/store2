@@ -79,11 +79,58 @@ export const api = {
       categoryId: params.categoryId,
       status: params.status,
       reviewFilter: params.reviewFilter,
+      colors: params.colors?.join(','),
+      materials: params.materials?.join(','),
+      countries: params.countries?.join(','),
+      visibility: params.visibility,
+      stockStatus: params.stockStatus,
       ids: params.ids?.join(','),
     })}`).then(handle)
   },
   getProduct(id: string): Promise<Product> {
     return fetch(`/api/products/${id}`).then(handle)
+  },
+  // Live counts for the Products page filter chips (All / In Stock / Low
+  // Stock / Out of Stock / Visible / Hidden).  Respects base filters but
+  // ignores stockStatus + visibility themselves.
+  productCounts(params: ProductListParams): Promise<{
+    total: number
+    inStock: number
+    lowStock: number
+    outOfStock: number
+    visible: number
+    hidden: number
+  }> {
+    return fetch(`/api/products/counts${qs({
+      search: params.search,
+      minPrice: params.minPrice,
+      maxPrice: params.maxPrice,
+      departmentId: params.departmentId,
+      categoryId: params.categoryId,
+      status: params.status,
+      colors: params.colors?.join(','),
+      materials: params.materials?.join(','),
+      countries: params.countries?.join(','),
+    })}`).then(handle)
+  },
+  // Facet values (distinct colors / materials / countries) with counts, for
+  // the filter drawer.  Respects base filters but ignores the facet's own
+  // selection so values don't disappear when checked.
+  productFacets(params: ProductListParams): Promise<{
+    colors: { value: string; count: number }[]
+    materials: { value: string; count: number }[]
+    countries: { value: string; count: number }[]
+  }> {
+    return fetch(`/api/products/facets${qs({
+      search: params.search,
+      minPrice: params.minPrice,
+      maxPrice: params.maxPrice,
+      departmentId: params.departmentId,
+      categoryId: params.categoryId,
+      status: params.status,
+      visibility: params.visibility,
+      stockStatus: params.stockStatus,
+    })}`).then(handle)
   },
   createProduct(input: ProductInput): Promise<Product> {
     return fetch('/api/products', {
@@ -407,6 +454,13 @@ export const api = {
     minPrice?: number
     maxPrice?: number
     inStockOnly?: boolean
+    departmentId?: string
+    categoryId?: string
+    colors?: string[]
+    materials?: string[]
+    countries?: string[]
+    visibility?: 'visible' | 'hidden'
+    stockStatus?: 'in' | 'low' | 'out'
   }): string {
     return `/api/export/excel${qs({
       ids: params.ids?.join(','),
@@ -416,6 +470,13 @@ export const api = {
       minPrice: params.minPrice,
       maxPrice: params.maxPrice,
       inStockOnly: params.inStockOnly,
+      departmentId: params.departmentId,
+      categoryId: params.categoryId,
+      colors: params.colors?.join(','),
+      materials: params.materials?.join(','),
+      countries: params.countries?.join(','),
+      visibility: params.visibility,
+      stockStatus: params.stockStatus,
     })}`
   },
 

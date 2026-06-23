@@ -18,6 +18,7 @@ import {
   CircleDot,
 } from 'lucide-react'
 import { formatNumber, formatPrice, formatRelative } from '@/lib/format'
+import { CurrencyValue } from '@/components/pim/currency-value'
 import { cn } from '@/lib/utils'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -490,7 +491,7 @@ export function SystemMonitorView() {
                 icon={TrendingUp}
                 tone="emerald"
                 label="Total Value"
-                value={formatPrice(data.inventory.totalValue)}
+                value={<CurrencyValue value={data.inventory.totalValue} variant="kpi" />}
               />
               <MiniStat
                 icon={Boxes}
@@ -589,21 +590,21 @@ interface MiniStatProps {
   icon: React.ComponentType<{ className?: string }>
   tone: 'emerald' | 'amber' | 'rose' | 'sky' | 'violet'
   label: string
-  value: string
+  value: React.ReactNode
 }
 
 function MiniStat({ icon: Icon, tone, label, value }: MiniStatProps) {
   return (
     <div
       className={cn(
-        'rounded-lg border p-3',
+        'relative min-w-0 rounded-lg border p-3 [container-type:inline-size]',
         toneMap[tone],
       )}
     >
       <div className="flex items-center gap-2">
         <div
           className={cn(
-            'flex h-7 w-7 items-center justify-center rounded-md',
+            'flex h-7 w-7 shrink-0 items-center justify-center rounded-md',
             iconTone[tone],
           )}
         >
@@ -611,7 +612,13 @@ function MiniStat({ icon: Icon, tone, label, value }: MiniStatProps) {
         </div>
         <p className="text-xs font-medium text-muted-foreground">{label}</p>
       </div>
-      <p className="mt-2 text-xl font-bold tabular-nums">{value}</p>
+      <div className="mt-2 min-w-0">
+        {typeof value === 'string' ? (
+          <p className="text-xl font-bold tabular-nums">{value}</p>
+        ) : (
+          value
+        )}
+      </div>
     </div>
   )
 }

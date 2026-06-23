@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import { useForm, useFieldArray, Controller } from 'react-hook-form'
-import { Loader2, Save, Star, Package } from 'lucide-react'
+import { Loader2, Save, Star, Package, AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, ApiError } from '@/lib/api-client'
 import type { Product, ProductImage, ProductInput } from '@/lib/types'
 import { useApp } from '@/lib/store'
+import { cn } from '@/lib/utils'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -51,6 +52,8 @@ interface FormValues {
   shuwaikhShowroom: string
   shuwaikhBasement: string
   totalWarehouses: string
+  lowStockThreshold: string
+  isVisible: boolean
   departmentId: string
   categoryId: string
   brandId: string
@@ -101,6 +104,8 @@ const EMPTY: FormValues = {
   shuwaikhShowroom: '0',
   shuwaikhBasement: '0',
   totalWarehouses: '0',
+  lowStockThreshold: '10',
+  isVisible: true,
   departmentId: '',
   categoryId: '',
   brandId: '',
@@ -152,6 +157,8 @@ function toFormValues(p: Product): FormValues {
     shuwaikhShowroom: p.shuwaikhShowroom.toString(),
     shuwaikhBasement: p.shuwaikhBasement.toString(),
     totalWarehouses: (p.shuwaikhShowroom + p.shuwaikhBasement).toString(),
+    lowStockThreshold: (p.lowStockThreshold ?? 10).toString(),
+    isVisible: p.isVisible ?? true,
     departmentId: p.departmentId ?? '',
     categoryId: p.categoryId ?? '',
     brandId: p.brandId ?? '',
@@ -204,6 +211,8 @@ function toInput(v: FormValues): ProductInput {
     shuwaikhShowroom: Number(v.shuwaikhShowroom) || 0,
     shuwaikhBasement: Number(v.shuwaikhBasement) || 0,
     totalWarehouses: Number(v.totalWarehouses) || 0,
+    lowStockThreshold: Number(v.lowStockThreshold) || 0,
+    isVisible: v.isVisible,
     departmentId: v.departmentId || null,
     categoryId: v.categoryId || null,
     brandId: v.brandId || null,
@@ -327,6 +336,26 @@ export function ProductEditor() {
   const primaryImage = watch('images').find((i) => i.isPrimary) ?? watch('images')[0]
   const price = watch('price')
   const stock = watch('totalWarehouses')
+  const threshold = watch('lowStockThreshold')
+  const isVisible = watch('isVisible')
+
+  // Per-product stock status: uses THIS product's lowStockThreshold, never a
+  // global hardcoded value.
+  //   stock = 0           → Out of Stock
+  //   stock <= threshold  → Low Stock
+  //   stock > threshold   → In Stock
+  const stockNum = Number(stock) || 0
+  const thresholdNum = Number(threshold) || 0
+  const stockStatus: 'out' | 'low' | 'in' =
+    stockNum === 0 ? 'out' : stockNum <= thresholdNum ? 'low' : 'in'
+  const stockStatusLabel =
+    stockStatus === 'out' ? 'Out of Stock' : stockStatus === 'low' ? 'Low Stock' : 'In Stock'
+  const stockStatusTone =
+    stockStatus === 'out'
+      ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900/50'
+      : stockStatus === 'low'
+        ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/50'
+        : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900/50'
 
   if (loading) {
     return (
@@ -757,11 +786,11 @@ export function ProductEditor() {
           </Card>
         </div>
 
-        {/* Sidebar: inventory + primary preview */}
+        {/* Sidebar: inventory + visibility + primary preview */}
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Inventory</CardTitle>
+              <CardTitle className="text-base">Inventory &amp; Visibility</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <Field label="Shuwaikh Showroom">
@@ -790,6 +819,70 @@ export function ProductEditor() {
                   className="bg-muted/50 cursor-not-allowed"
                 />
               </Field>
+
+              {/* Per-product low-stock warning threshold.  Drives the stock
+                  status badge + warning banner below.  NOT a global constant. */}
+              <Field
+                label="Low Stock Warning Threshold"
+                hint="When total stock drops to/below this number, the product is flagged Low Stock."
+              >
+                <Input
+                  type="number"
+                  min={0}
+                  {...register('lowStockThreshold', { valueAsNumber: false })}
+                />
+              </Field>
+
+              {/* Live stock-status badge derived from total stock vs THIS
+                  product's threshold. */}
+              <div className="flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2">
+                <span className="text-xs font-medium text-muted-foreground">Stock status</span>
+                <span className={cn('rounded-md border px-2 py-0.5 text-xs font-semibold', stockStatusTone)}>
+                  {stockStatusLabel}
+                </span>
+              </div>
+
+              {/* Warning banner — only shown when stock is at/below the
+                  threshold (i.e. status is Low or Out).  Never shown for
+                  healthy stock. */}
+              {(stockStatus === 'low' || stockStatus === 'out') && (
+                <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>
+                    <p className="font-semibold">
+                      {stockStatus === 'out'
+                        ? 'Product is out of stock.'
+                        : 'Stock below warning threshold.'}
+                    </p>
+                    <p className="mt-0.5 opacity-90">
+                      {stockStatus === 'out'
+                        ? `Total stock is 0. Restock or hide this product from the storefront.`
+                        : `Total stock (${stockNum}) is at or below the threshold (${thresholdNum}). Restock soon.`}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Visibility toggle — controls whether the product appears on
+                  the public storefront.  Hidden products remain in the PIM
+                  for internal use. */}
+              <Controller
+                control={control}
+                name="isVisible"
+                render={({ field }) => (
+                  <label className="flex cursor-pointer items-center justify-between rounded-md border p-3 text-sm">
+                    <div>
+                      <span className="font-medium">Visible on storefront</span>
+                      <p className="text-xs text-muted-foreground">
+                        {field.value
+                          ? 'Product is visible to customers.'
+                          : 'Product is hidden from the storefront.'}
+                      </p>
+                    </div>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} />
+                  </label>
+                )}
+              />
             </CardContent>
           </Card>
 

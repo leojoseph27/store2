@@ -15,12 +15,33 @@ const invoiceInclude = {
 type InvoiceWithOrder = Prisma.InvoiceGetPayload<{ include: typeof invoiceInclude }>
 
 function serialize(i: InvoiceWithOrder) {
+  const customerName = i.order?.customer
+    ? `${i.order.customer.firstName} ${i.order.customer.lastName}`.trim()
+    : null
+  const orderNumber = i.order?.orderNumber ?? null
+  const customerId = i.order?.customerId ?? null
+  const items = i.order?.items ?? []
   return {
     ...i,
+    // Flat convenience fields (the source of truth for the UI):
+    customerId,
+    customerName,
+    orderNumber,
+    invoiceDate: i.issuedDate.toISOString(),
+    items: items.map((it) => ({
+      id: it.id,
+      productId: it.productId,
+      productName: it.productName,
+      quantity: it.quantity,
+      unitPrice: it.unitPrice,
+      lineTotal: it.lineTotal,
+    })),
+    // ISO-serialized dates:
     issuedDate: i.issuedDate.toISOString(),
     dueDate: i.dueDate?.toISOString() ?? null,
     paidDate: i.paidDate?.toISOString() ?? null,
     createdAt: i.createdAt.toISOString(),
+    // Nested graph (kept for callers that want the full tree):
     order: i.order
       ? {
           ...i.order,
@@ -33,7 +54,7 @@ function serialize(i: InvoiceWithOrder) {
           customer: i.order.customer
             ? {
                 ...i.order.customer,
-                name: `${i.order.customer.firstName} ${i.order.customer.lastName}`.trim(),
+                name: customerName ?? '',
               }
             : null,
         }

@@ -70,6 +70,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { formatPrice, formatNumber, formatRelative } from '@/lib/format'
+import { CurrencyValue } from '@/components/pim/currency-value'
 import { cn } from '@/lib/utils'
 
 // StockTransfer rows from the list endpoint also carry an `itemCount` and the
@@ -150,15 +151,18 @@ export function InventoryView() {
         </Button>
       </div>
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* Stat cards — 2 cols on mobile/tablet, 4 cols on extra-large screens.
+          Using 2 cols up to xl keeps currency values readable (a 4-col layout
+          at 1024px gives only ~171px per card, which clips large KWD amounts
+          like 9,999,999.999). */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard
           label="Inventory Value"
-          value={dashboard ? formatPrice(dashboard.totalValue) : undefined}
+          value={dashboard ? dashboard.totalValue : undefined}
           loading={loading}
           icon={TrendingUp}
           tone="emerald"
-          hint="KWD"
+          isCurrency
         />
         <StatCard
           label="Total Units"
@@ -246,6 +250,7 @@ function StatCard({
   icon: Icon,
   tone,
   hint,
+  isCurrency,
 }: {
   label: string
   value: number | string | undefined
@@ -253,6 +258,7 @@ function StatCard({
   icon: React.ComponentType<{ className?: string }>
   tone: 'slate' | 'emerald' | 'sky' | 'amber' | 'rose'
   hint?: string
+  isCurrency?: boolean
 }) {
   const tones: Record<string, string> = {
     slate: 'bg-slate-50 text-slate-600 dark:bg-slate-950 dark:text-slate-400',
@@ -262,18 +268,22 @@ function StatCard({
     rose: 'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400',
   }
   return (
-    <Card>
-      <CardContent className="flex items-center gap-3 p-4">
-        <div className={cn('flex h-10 w-10 items-center justify-center rounded-md', tones[tone])}>
+    // container-type: inline-size lets CurrencyValue use cqi units so the
+    // amount font shrinks on narrow cards without overflowing or clipping.
+    <Card className="relative [container-type:inline-size]">
+      <CardContent className="flex min-w-0 items-center gap-3 p-4">
+        <div className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-md', tones[tone])}>
           <Icon className="h-5 w-5" />
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           {loading ? (
-            <Skeleton className="h-6 w-20" />
+            <Skeleton className="h-6 w-24" />
+          ) : isCurrency ? (
+            <CurrencyValue value={value as number} variant="kpi" />
           ) : (
-            <p className="truncate text-xl font-semibold tabular-nums leading-tight">{value}</p>
+            <p className="text-xl font-semibold tabular-nums leading-tight">{value}</p>
           )}
-          <p className="text-xs text-muted-foreground">
+          <p className="truncate text-xs text-muted-foreground">
             {label}
             {hint ? <span className="ml-1 opacity-70">({hint})</span> : null}
           </p>

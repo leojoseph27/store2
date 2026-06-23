@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatPrice, formatDate, formatRelative } from '@/lib/format'
+import { CurrencyValue } from '@/components/pim/currency-value'
 import { cn } from '@/lib/utils'
 import {
   Tabs,
@@ -148,12 +149,14 @@ interface Invoice {
   id: string
   invoiceNumber: string
   orderId: string
-  orderNumber?: string | null
-  customerId: string
-  customerName: string
+  // Flat convenience fields — always populated by the API serialize() since
+  // an invoice is only ever created from an order that has a customer + items.
+  orderNumber: string | null
+  customerId: string | null
+  customerName: string | null
   invoiceDate: string
   amount: number
-  status: 'paid' | 'unpaid' | 'partial' | 'refunded' | 'overdue' | 'draft'
+  status: 'paid' | 'unpaid' | 'partial' | 'refunded' | 'overdue' | 'draft' | 'issued'
   notes?: string | null
   items?: OrderItem[]
 }
@@ -443,7 +446,10 @@ function OrdersTab() {
     },
     {
       label: 'Total Revenue',
-      value: formatPrice(stats?.totalRevenue ?? 0),
+      // Pass the raw number; the StatCard renders it via CurrencyValue when
+      // isCurrency is true so the KWD prefix wraps to its own line on narrow
+      // cards instead of overflowing or clipping.
+      value: stats?.totalRevenue ?? 0,
       icon: TrendingUp,
       tone: 'emerald' as const,
       isCurrency: true,
@@ -462,6 +468,7 @@ function OrdersTab() {
             icon={s.icon}
             tone={s.tone}
             loading={loadingStats && loadingOrders}
+            isCurrency={s.isCurrency}
           />
         ))}
       </div>
@@ -1681,26 +1688,30 @@ interface StatCardProps {
   isCurrency?: boolean
 }
 
-function StatCard({ label, value, icon: Icon, tone, loading }: StatCardProps) {
+function StatCard({ label, value, icon: Icon, tone, loading, isCurrency }: StatCardProps) {
   return (
-    <Card className={cn('transition-colors', statToneMap[tone])}>
-      <CardContent className="p-4">
+    // container-type: inline-size lets CurrencyValue use cqi units so the
+    // font shrinks gracefully on narrow cards without ever overflowing.
+    <Card className={cn('relative transition-colors [container-type:inline-size]', statToneMap[tone])}>
+      <CardContent className="min-w-0 p-4">
         <div className="flex items-start justify-between gap-2">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             {label}
           </p>
           <div
             className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-lg',
+              'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg',
               statIconTone[tone],
             )}
           >
             <Icon className="h-3.5 w-3.5" />
           </div>
         </div>
-        <div className="mt-2">
+        <div className="mt-2 min-w-0">
           {loading ? (
-            <Skeleton className="h-6 w-16" />
+            <Skeleton className="h-6 w-20" />
+          ) : isCurrency ? (
+            <CurrencyValue value={value as number} variant="kpi" />
           ) : (
             <p className="text-xl font-bold tracking-tight tabular-nums">{value}</p>
           )}

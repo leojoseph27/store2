@@ -14,7 +14,14 @@ function serialize(product: ProductWithRelations) {
 
 // GET /api/products
 // Supports: search, page, pageSize, sortBy, sortDir, minPrice, maxPrice,
-// inStockOnly, ids (comma separated for bulk fetch / export selection).
+// inStockOnly, outOfStockOnly, departmentId, categoryId, status, reviewFilter,
+// ids, and advanced ecommerce filters:
+//   colors (comma-sep)        → products having ANY of these colors (DB-level)
+//   materials (comma-sep)     → products having ANY of these materials (DB-level)
+//   countries (comma-sep)     → products madeIn ANY of these (DB-level)
+//   visibility (visible|hidden) → filters on isVisible (DB-level)
+//   stockStatus (in|low|out)  → uses per-product lowStockThreshold (post-filter,
+//                               since SQLite can't compare two columns in Prisma)
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams
   const search = params.get('search')?.trim() || undefined
@@ -31,6 +38,17 @@ export async function GET(req: NextRequest) {
   const status = params.get('status') || undefined
   const reviewFilter = params.get('reviewFilter') || undefined
   const idsParam = params.get('ids')
+
+  // Advanced ecommerce filters (Phase 2).
+  const colorsParam = params.get('colors')?.trim() || undefined
+  const materialsParam = params.get('materials')?.trim() || undefined
+  const countriesParam = params.get('countries')?.trim() || undefined
+  const visibility = params.get('visibility')?.trim() || undefined
+  const stockStatus = params.get('stockStatus')?.trim() || undefined
+
+  const colors = colorsParam ? colorsParam.split(',').map((c) => c.trim()).filter(Boolean) : undefined
+  const materials = materialsParam ? materialsParam.split(',').map((m) => m.trim()).filter(Boolean) : undefined
+  const countries = countriesParam ? countriesParam.split(',').map((c) => c.trim()).filter(Boolean) : undefined
 
   const where: Record<string, unknown> = { AND: [] }
   if (search) {
@@ -65,27 +83,56 @@ export async function GET(req: NextRequest) {
   if (status) {
     ;(where.AND as unknown[]).push({ status })
   }
+  // Visibility filter (DB-level — direct column comparison).
+  if (visibility === 'visible') {
+    ;(where.AND as unknown[]).push({ isVisible: true })
+  } else if (visibility === 'hidden') {
+    ;(where.AND as unknown[]).push({ isVisible: false })
+  }
+  // Color filter (DB-level — relation SOME query).
+  if (colors && colors.length > 0) {
+    ;(where.AND as unknown[]).push({ colors: { some: { color: { in: colors } } } })
+  }
+  // Material filter (DB-level — relation SOME query).
+  if (materials && materials.length > 0) {
+    ;(where.AND as unknown[]).push({ materials: { some: { material: { in: materials } } } })
+  }
+  // Country-of-origin filter (DB-level — madeIn IN [...]).
+  if (countries && countries.length > 0) {
+    ;(where.AND as unknown[]).push({ madeIn: { in: countries } })
+  }
   if (idsParam) {
     const ids = idsParam.split(',').map((id) => id.trim()).filter(Boolean)
     ;(where.AND as unknown[]).push({ id: { in: ids } })
   }
 
-  // Review filters require per-product completion computation, so they can't
-  // be expressed purely in SQL.  When one is active we fetch all matching
-  // products (with the base SQL filters), compute completion in JS, filter,
-  // then paginate manually.  This is fine for the staff review queue which
-  // deals with moderate catalogue sizes.
-  if (reviewFilter) {
+  // stockStatus uses per-product lowStockThreshold, which SQLite/Prisma can't
+  // compare as a column-to-column predicate.  When it's active we fetch all
+  // matching products (with the base SQL filters), compute the status in JS,
+  // filter, then paginate manually.  This is acceptable for catalogue sizes.
+  const needsStockStatusFilter = stockStatus === 'in' || stockStatus === 'low' || stockStatus === 'out'
+
+  if (reviewFilter || needsStockStatusFilter) {
     const all = await db.product.findMany({
       where,
       include: productFullInclude,
       orderBy: { [sortBy]: sortDir },
     })
-    const serialized = all.map(serialize)
-    const filtered = serialized.filter((p) => matchesReviewFilter(p, reviewFilter))
-    const total = filtered.length
+    let serialized = all.map(serialize)
+    if (needsStockStatusFilter) {
+      serialized = serialized.filter((p) => {
+        const stock = p.totalWarehouses ?? 0
+        const thresh = p.lowStockThreshold ?? 0
+        const s = stock === 0 ? 'out' : stock <= thresh ? 'low' : 'in'
+        return s === stockStatus
+      })
+    }
+    if (reviewFilter) {
+      serialized = serialized.filter((p) => matchesReviewFilter(p, reviewFilter))
+    }
+    const total = serialized.length
     const start = (page - 1) * pageSize
-    const rows = filtered.slice(start, start + pageSize)
+    const rows = serialized.slice(start, start + pageSize)
     const body: ProductListResponse = { data: rows, total, page, pageSize }
     return NextResponse.json(body)
   }

@@ -428,6 +428,17 @@ export interface ProductListParams {
   status?: string
   reviewFilter?: string // needs-review | missing-images | missing-desc | missing-arabic | missing-features | missing-specs | missing-dept | missing-cat | low-score
   ids?: string[]
+  // Advanced ecommerce filters (Phase 2 — applied at DB level):
+  //   colors: comma-separated color names → products having ANY of these colors
+  //   materials: comma-separated material names → products having ANY of these materials
+  //   countries: comma-separated country-of-origin names → products madeIn ANY
+  //   visibility: 'visible' | 'hidden' → filters on isVisible
+  //   stockStatus: 'in' | 'low' | 'out' → uses per-product lowStockThreshold
+  colors?: string[]
+  materials?: string[]
+  countries?: string[]
+  visibility?: 'visible' | 'hidden'
+  stockStatus?: 'in' | 'low' | 'out'
 }
 
 export interface ProductStats {

@@ -839,3 +839,45 @@ Lint: `bun run lint` exits 0, no errors/warnings.
 
 Stage Summary:
 - Production data reset COMPLETE. 40 realistic products, 25 Kuwait-style customers, 50 orders, 36 invoices. All KPIs verified accurate via both DB queries and live API endpoints. Browser-confirmed on Dashboard, Products, Inventory, Ecommerce pages. All 40 products have complete data (no intentionally incomplete records). 3 department-level placeholder images generated. Pre-existing ecommerce stats mapping bug fixed as a bonus.
+
+---
+Task ID: product-editor-filters-sprint
+Agent: main
+Task: Product Editor Low-Stock Threshold + Advanced Product Filters (6 phases)
+
+Work Log:
+- Phase 1 (Per-product Low Stock Threshold): Added `lowStockThreshold` (string) + `isVisible` (boolean) to FormValues, EMPTY defaults (10 / true), toFormValues (reads from product), toInput (sends to API). Renamed Inventory card → "Inventory & Visibility". Added: Low Stock Warning Threshold input field, live Stock Status badge (In Stock / Low Stock / Out of Stock) computed from stock vs THIS product's threshold, amber warning banner "⚠ Stock below warning threshold. Total stock (N) is at or below the threshold (M). Restock soon." shown ONLY when status is low/out, and a "Visible on storefront" Switch toggle. Added AlertTriangle icon + cn import.
+- Phase 2-3 (Advanced Filters Drawer): Replaced the old FiltersPopover (price + in-stock-only) with a FiltersButton that opens a right-side Sheet drawer. The drawer contains 6 sections: Stock Status (In/Low/Out chips), Visibility (Visible/Hidden chips), Price Range (min/max inputs), Color (multi-select with counts), Material (multi-select with counts), Country of Origin (multi-select with counts). Local draft state committed only on Apply; Clear resets everything. Active-filter count badge on the button. Used ScrollArea for the drawer body.
+- Phase 4 (Products API): Extended GET /api/products with 5 new DB-level filters: colors (relation SOME query), materials (relation SOME query), countries (madeIn IN [...]), visibility (isVisible true/false), stockStatus (post-filter in JS because SQLite/Prisma can't compare two columns). Also extended GET /api/export/excel with the same filters. Created 2 new endpoints: GET /api/products/counts (live counts for chips, respects base filters but ignores stockStatus/visibility themselves) and GET /api/products/facets (distinct colors/materials/countries with counts, respects base filters but ignores the facet's own selection).
+- Phase 5 (Live Counts): StockStatusChips component shows All/In Stock/Low Stock/Out of Stock/Visible/Hidden with live counts from /api/products/counts. Counts update on every base-filter change (search, dept, cat, colors, materials, countries, visibility). Clicking a chip toggles the stockStatus/visibility filter. Added api.productCounts() + api.productFacets() to api-client.
+- Data Enrichment: Created scripts/enrich-colors-materials.ts that infers plausible colors (Silver, Black, Red, White, Brown, Cream) and materials (Steel, Plastic, Wood, Glass, Ceramic, Fabric) from product names. Enriched all 40 products: 56 ProductColor rows, 53 ProductMaterial rows.
+- Brand filter: Confirmed Brand module is NOT in the sidebar/UI — removed Brand filter entirely (was already absent from the new FiltersSheet).
+- Phase 6 (Validation): Browser-verified via Agent Browser:
+  - Product Editor (Chest Freezer 500L, stock=3, threshold=4): Stock status badge shows "Low Stock", amber warning banner shows "Stock below warning threshold. Total stock (3) is at or below the threshold (4). Restock soon." Threshold field populated with 4. Visibility toggle present.
+  - Product Editor (In-stock product): Stock status shows "In Stock", NO warning banner (correct).
+  - Stock-status chips: All 40, In Stock 36, Low Stock 2, Out of Stock 2, Visible 36, Hidden 4 — all live.
+  - Low Stock chip click: filters to 2 products (correct).
+  - Out of Stock chip click: filters to 2 products (correct).
+  - Filters drawer: all 6 sections present (Stock Status, Visibility, Price Range, Color, Material, Country of Origin). Color facets load with counts (Silver 30, Black 12, Red 7, White 4, Brown 2, Cream 1). Material facets (Steel 30, Plastic 18, Wood 2, etc). Country facets (China 26, India 11, France 2, USA 1).
+  - Combined filter (stockStatus=out + visibility=hidden): API call correctly includes both params, returns 0 products (correct — no product is both out-of-stock AND hidden).
+  - API direct test (colors=Black + materials=Steel): returns 9 products (correct).
+  - Filters button badge: shows active count (e.g. "Filters 1" when stockStatus is active, "Filters 2" when stockStatus + visibility are active).
+
+Files created:
+- src/app/api/products/counts/route.ts (live count endpoint)
+- src/app/api/products/facets/route.ts (facet values + counts endpoint)
+- scripts/enrich-colors-materials.ts (data enrichment)
+
+Files modified:
+- src/components/pim/product-editor.tsx — added lowStockThreshold + isVisible to form, Inventory & Visibility card with threshold field, stock-status badge, warning banner, visibility toggle
+- src/components/pim/products-view.tsx — replaced FiltersPopover with FiltersButton + FiltersSheet + StockStatusChips; added Sheet/ScrollArea imports; removed Popover/SlidersHorizontal
+- src/app/api/products/route.ts — added colors, materials, countries, visibility, stockStatus filters (DB-level + JS post-filter for stockStatus)
+- src/app/api/export/excel/route.ts — added same filters to export
+- src/lib/types.ts — extended ProductListParams with colors, materials, countries, visibility, stockStatus
+- src/lib/store.ts — added new fields to listQuery defaults
+- src/lib/api-client.ts — added colors/materials/countries/visibility/stockStatus to listProducts + exportUrl; added productCounts() + productFacets() methods
+
+Lint: `bun run lint` exits 0, no errors/warnings.
+
+Stage Summary:
+- Phase 1-6 COMPLETE. Per-product low-stock threshold replaces the global hardcoded value 10. Stock status is now computed per-product. Advanced filters (Color, Material, Country, Visibility, Stock Status) work via a side drawer with live counts. All filtering happens at the DB level (except stockStatus which post-filters in JS due to SQLite column-comparison limitation). Export respects all new filters. Browser-verified end-to-end.
