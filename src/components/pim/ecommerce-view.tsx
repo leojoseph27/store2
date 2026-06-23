@@ -107,22 +107,35 @@ interface Order {
   id: string
   orderNumber: string
   customerId: string
-  customerName: string
+  customerName?: string | null
   customerEmail?: string | null
   customerPhone?: string | null
+  customer?: {
+    id: string
+    firstName: string
+    lastName: string
+    email: string
+    phone?: string | null
+    riskLevel?: string | null
+  } | null
   status: OrderStatus
   paymentStatus: PaymentStatus
   orderDate: string
   total: number
+  grandTotal?: number
   subtotal?: number
   tax?: number
   shipping?: number
   discount?: number
   itemsCount?: number
   items?: OrderItem[]
+  invoices?: { id: string; invoiceNumber: string; amount: number; status: string }[]
   shippingAddress?: string | null
   billingAddress?: string | null
   notes?: string | null
+  riskOverrideBy?: string | null
+  riskOverrideReason?: string | null
+  riskOverrideAt?: string | null
 }
 
 interface CustomerOrder {
@@ -807,9 +820,9 @@ function OrdersTab() {
                         {o.orderNumber}
                       </TableCell>
                       <TableCell>
-                        <div className="font-medium">{o.customerName}</div>
-                        {o.customerEmail && (
-                          <div className="text-xs text-muted-foreground">{o.customerEmail}</div>
+                        <div className="font-medium">{customerDisplayName(o)}</div>
+                        {o.customer?.email && (
+                          <div className="text-xs text-muted-foreground">{o.customer.email}</div>
                         )}
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
@@ -819,7 +832,7 @@ function OrdersTab() {
                         {o.itemsCount ?? o.items?.length ?? 0}
                       </TableCell>
                       <TableCell className="text-right font-medium tabular-nums">
-                        {formatPrice(o.total)}
+                        {formatPrice(o.grandTotal ?? o.total)}
                       </TableCell>
                       <TableCell>
                         <Badge className={paymentStatusTone[o.paymentStatus]}>
@@ -946,9 +959,11 @@ function OrderDetailDialog({ orderId, onClose, onStatusChange }: OrderDetailDial
     }
   }, [orderId])
 
-  const risk = order?.customerName
-    ? inferRiskFromCustomer(order.customerName)
-    : null
+  const risk = order?.customer?.riskLevel
+    ? (order.customer.riskLevel as RiskLevel)
+    : order
+      ? inferRiskFromCustomer(customerDisplayName(order))
+      : null
 
   return (
     <Dialog open={!!orderId} onOpenChange={(o) => !o && onClose()}>
@@ -1004,12 +1019,12 @@ function OrderDetailDialog({ orderId, onClose, onStatusChange }: OrderDetailDial
                   <CardTitle className="text-sm">Customer</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-1 text-sm">
-                  <div className="font-medium">{order.customerName}</div>
-                  {order.customerEmail && (
-                    <div className="text-muted-foreground">{order.customerEmail}</div>
+                  <div className="font-medium">{customerDisplayName(order)}</div>
+                  {order.customer?.email && (
+                    <div className="text-muted-foreground">{order.customer.email}</div>
                   )}
-                  {order.customerPhone && (
-                    <div className="text-muted-foreground">{order.customerPhone}</div>
+                  {order.customer?.phone && (
+                    <div className="text-muted-foreground">{order.customer.phone}</div>
                   )}
                   {order.shippingAddress && (
                     <div className="mt-2 text-xs text-muted-foreground">
@@ -1106,7 +1121,7 @@ function OrderDetailDialog({ orderId, onClose, onStatusChange }: OrderDetailDial
             <div className="ml-auto w-full max-w-xs space-y-1 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Subtotal</span>
-                <span className="tabular-nums">{formatPrice(order.subtotal ?? order.total)}</span>
+                <span className="tabular-nums">{formatPrice(order.subtotal ?? order.grandTotal ?? order.total)}</span>
               </div>
               {order.tax != null && (
                 <div className="flex justify-between">
@@ -1128,7 +1143,7 @@ function OrderDetailDialog({ orderId, onClose, onStatusChange }: OrderDetailDial
               )}
               <div className="flex justify-between border-t pt-1 text-base font-bold">
                 <span>Total</span>
-                <span className="tabular-nums">{formatPrice(order.total)}</span>
+                <span className="tabular-nums">{formatPrice(order.grandTotal ?? order.total)}</span>
               </div>
             </div>
           </div>
