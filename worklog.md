@@ -1005,3 +1005,22 @@ Key Business Logic Verified:
 
 Stage Summary:
 - All 8 business workflow phases pass. The PIM supports the complete Al-Nassim ecommerce lifecycle: catalog management, stock synchronization, order processing with stock reservation, returns with auto-restock, refunds with audit trail, customer risk enforcement, and website visibility control. GO for real ecommerce usage.
+
+---
+Task ID: staff-operations-audit
+Agent: main
+Task: Real Staff Operations Audit — UI + Database level (9 areas)
+
+Work Log:
+- Area 1 (Returns UI): ZERO returns/refunds UI exists. The Ecommerce view has 3 tabs (Orders, Customers, Invoices) — no Returns or Refunds tab. No create/approve/reject/receive/issue-refund buttons anywhere. The Order Detail dialog has no "Create Return" or "Issue Refund" action. The Customer dialog shows only a numeric "Refunded" count, no returns/refunds history. All returns/refunds functionality is API-only — staff cannot process returns or refunds from the UI.
+- Area 2 (Customer Profile): Customer dialog shows order history (table of orders) + risk flags (badge + reason + evidence + notes). MISSING: returns history, refund history (only a count), activity timeline, general customer notes field (only riskNotes exists in schema).
+- Area 3 (Product History): Product Editor is a single-scroll form with NO tabs. MISSING: stock movement history, order deduction history, return addition history, manual adjustment history, damage write-off history. Staff cannot see a product's operational history from the editor.
+- Area 4 (Stock Arrival): NO dedicated "Stock Arrival" / "Receive Stock" feature. Stock can only be added via the Adjustments tab (type=adjustment) or Quick Stock Update. The adjustment form has reason + notes but MISSING: reference number, user picker (auto-set by backend), date picker (auto-set). No way to record a proper stock-in transaction with supplier reference.
+- Area 5 (Order Lifecycle): 8 statuses available (pending, confirmed, processing, packed, shipped, out_for_delivery, delivered, cancelled). MISSING: "returned" and "refunded" as order statuses. No transition guards (staff can jump pending→delivered). No side-effect warnings (UI doesn't tell staff "stock will be decremented" or "invoice will be generated").
+- Area 6 (Image Management): Upload ✓, Delete ✓, Reorder (drag) ✓, Set primary ✓. MISSING: Replace (no per-image replace button — must delete + re-upload).
+- Area 7 (Product Import): Creates new products ✓. Column mapping ✓. Import report ✓ (total/imported/skipped/errors). MISSING: Cannot update existing products (no upsert), cannot update stock levels, cannot update prices. Duplicates = error (skip or abort, never overwrite). Error details truncated to 200 rows.
+- Area 8 (Multi-Warehouse Logic): Sidebar/settings/inventory tabs are CLEAN (no Warehouses tab). BUT: orphaned WarehousesView component (366 lines, dead code, advertises "unlimited warehouses"). DB-driven warehouse dropdowns in inventory-view + purchase-orders-view (not hardcoded to Showroom/Basement). Stale reference in purchase-orders-view.tsx:1236 directing users to non-existent "Warehouses page". Dead TransfersTab code (~520 lines) in inventory-view.tsx never rendered but "Pending Transfers" stat misleads users.
+- Area 9 (Staff Usability): Orders tab has NO search input (cannot search by order number or customer name). Orders filter chips limited to 6 (All/Today/This Week/Pending/Delivered/Cancelled) — missing Confirmed/Processing/Packed/Shipped/Out-for-Delivery filters. Customers tab has search but NO risk-level filter. Mobile: tables overflow horizontally (390px viewport, 1078px table content). Order Detail dialog fits without scroll issues.
+
+Stage Summary:
+- 9 critical UI gaps found. The backend API layer is complete (returns, refunds, stock movements all work via API), but the UI layer is missing operational panels for staff to actually use these features. The PIM is currently an API-complete system with an incomplete staff interface.
