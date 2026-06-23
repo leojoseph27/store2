@@ -179,6 +179,8 @@ export async function POST(req: NextRequest) {
       shuwaikhShowroom: input.shuwaikhShowroom ?? 0,
       shuwaikhBasement: input.shuwaikhBasement ?? 0,
       totalWarehouses: (input.shuwaikhShowroom ?? 0) + (input.shuwaikhBasement ?? 0),
+      lowStockThreshold: input.lowStockThreshold ?? 10,
+      isVisible: input.isVisible ?? true,
       primaryImageUrl: input.images?.find((i) => i.isPrimary)?.imageUrl ?? input.images?.[0]?.imageUrl ?? null,
       departmentId: input.departmentId ?? null,
       categoryId: input.categoryId ?? null,

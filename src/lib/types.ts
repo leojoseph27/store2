@@ -314,6 +314,8 @@ export interface Product {
   shuwaikhShowroom: number
   shuwaikhBasement: number
   totalWarehouses: number
+  lowStockThreshold: number
+  isVisible: boolean
   primaryImageUrl: string | null
   departmentId: string | null
   categoryId: string | null
@@ -372,6 +374,8 @@ export interface ProductInput {
   shuwaikhShowroom?: number
   shuwaikhBasement?: number
   totalWarehouses?: number
+  lowStockThreshold?: number
+  isVisible?: boolean
   departmentId?: string | null
   categoryId?: string | null
   brandId?: string | null

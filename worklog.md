@@ -651,3 +651,70 @@ Rebuilt 6 missing PIM components for the regressed app. All files are new and on
 ### Lint
 - `bun run lint` passes with exit code 0 for the new files (no errors, no warnings).
 - Removed unused `eslint-disable` directives and refactored `setLoading(true)` calls inside effects where possible; remaining synchronous `setState` calls in dialog-reset effects use scoped `eslint-disable-next-line react-hooks/set-state-in-effect` comments since they are legitimate reset-on-close patterns.
+
+---
+
+## regression-recovery — Restored ecommerce backend (Prisma + APIs + lib)
+
+### Summary
+A regression deleted the ecommerce models, their API routes, and a few shared
+lib helpers. This entry restores them so the existing `EcommerceView`,
+`InventoryDashboard`, and search UIs work end-to-end again.
+
+### Prisma schema (`prisma/schema.prisma`)
+- **Product**:
+  - Added `lowStockThreshold Int @default(10)` and `isVisible Boolean @default(true)` next to the existing `totalWarehouses` column.
+  - Added the back-relation `orderItems OrderItem[]` near the other relation fields.
+- **Customer** (new): full contact + risk model (`riskLevel`, `riskReason`, `riskEvidence`, `riskNotes`, `riskFlaggedBy`, `riskFlaggedAt`), plus `normalizedPhone` for Kuwait-aware phone matching. Indexed on `email`, `normalizedPhone`, `riskLevel`.
+- **Order** (new): `orderNumber` (unique), customer relation (cascade), status/paymentStatus fields, totals, expected/shipped/delivered dates. Indexed on `customerId`, `status`, `paymentStatus`, `orderDate`, `orderNumber`.
+- **OrderItem** (new): `productId?` (SetNull on delete) + `productName` snapshot, qty/unit/lineTotal. Indexed on `orderId`, `productId`.
+- **Invoice** (new): `invoiceNumber` (unique), linked to Order with cascade. Indexed on `orderId`, `invoiceNumber`, `status`.
+- Ran `bun run db:push` — schema synced, Prisma Client regenerated.
+
+### Lib files (`src/lib/`)
+- **stock-status.ts**: `StockStatus` union, `getStockStatus()`, `STOCK_STATUS_LABELS`, `STOCK_STATUS_COLORS` (emerald/amber/rose/slate palette, no indigo/blue).
+- **phone.ts**: `normalizePhone()` — strips non-digits, drops leading `00`, drops Kuwait country code `965` for short local numbers.
+- **rate-limit.ts**: in-memory token bucket — `checkRateLimit(key, limit, windowMs)` + `getClientIp(req)`. Self-cleaning interval via `.unref()`.
+
+### API routes (all use `getCurrentUser()` + return 401 when unauthenticated)
+- **`/api/ecommerce/stats`** — `GET`: ordersToday, ordersThisWeek, revenueToday, revenueThisMonth, statusBreakdown (8 keys), riskBreakdown (3 keys), totalCustomers/Orders/Revenue. Computed via `aggregate` + `groupBy`.
+- **`/api/orders`** — `GET` (paginated, filter by `status`, search by `orderNumber`, includes customer + item + invoice counts); `POST` (auto-generates `ORD-YYYYMMDD-XXXX` with collision retry on P2002, computes line totals + subtotal + grandTotal, increments customer `totalOrders`/`totalSpend`).
+- **`/api/orders/[id]`** — `GET` (items + customer + invoices); `PUT` (status/payment/notes/totals; auto-stamps `shippedDate` on `shipped` and `deliveredDate` on `delivered`; recomputes grandTotal when tax/shipping/discount change); `DELETE` (only `pending` or `cancelled` orders).
+- **`/api/customers`** — `GET` (paginated, searches firstName/lastName/email/phone/normalizedPhone); `POST` (validates email, computes `normalizedPhone`).
+- **`/api/customers/[id]`** — `GET` (with orders + items); `PUT` (when `riskLevel` changes, stamps `riskFlaggedAt` + `riskFlaggedBy` = current user email; when phone changes, recomputes `normalizedPhone`); `DELETE` (blocks if customer has any orders).
+- **`/api/invoices`** — `GET` (paginated, search by invoiceNumber, filter by status, includes order + customer name).
+- **`/api/invoices/[id]`** — `GET` (invoice + order + customer + items).
+- **`/api/search`** — `GET` (`?q=`): universal search across products, orders, customers (uses `normalizePhone`), invoices, categories, departments. Returns `results[]` + `groups` counts + `total`.
+- **`/api/products/bulk-stock`** — `POST` (`{ updates: [{ id, adjustment }] }`): interactive `$transaction`; for each update reads current product, validates `newStock >= 0`, applies adjustment to `shuwaikhShowroom`, recomputes `totalWarehouses = showroom + basement`. Requires `products.edit`.
+- **`/api/upload/image`** — `POST` (multipart `files`): magic-byte MIME validation (jpg/png/webp/gif), 10 MB / 10 files caps, sharp compression (1200px JPEG q80 + 300×300 webp thumb), saves to `public/uploads/products/` + `thumbs/`. Per-IP rate limit (30/min). Requires `media.upload`.
+
+### Existing product routes updated
+- **`src/app/api/products/route.ts`** POST: kept existing `totalWarehouses = showroom + basement` derivation; added `lowStockThreshold` (default 10) and `isVisible` (default true).
+- **`src/app/api/products/[id]/route.ts`** PUT: same `totalWarehouses` derivation already present; added `lowStockThreshold` (defaults to `existing.lowStockThreshold`) and `isVisible` (defaults to `existing.isVisible`).
+- **`src/lib/types.ts`**: added `lowStockThreshold` + `isVisible` to both `Product` and `ProductInput`.
+
+### Conventions
+- All new routes follow existing patterns: `NextRequest`/`NextResponse`, `getCurrentUser()` from `@/lib/auth`, `db` from `@/lib/db`, `Prisma.*Include` with `as const satisfies` for type-safe `include`s, dedicated `serialize()` helpers that convert `Date` → ISO strings.
+- Color palette stays on emerald/amber/rose/slate/sky/violet/teal — no indigo/blue.
+- Status code conventions: 401 unauth, 403 forbidden, 404 not found, 409 conflict (delete/unique), 422 validation, 429 rate limited, 201 created.
+
+### Lint
+`bun run lint` passes with exit code 0 (no errors, no warnings).
+
+---
+Task ID: regression-recovery-final
+Agent: main
+Task: Critical Regression Recovery — restore 10 missing API routes + 4 Prisma models + 3 lib files
+
+Work Log:
+- Phase 1 (API Audit): Identified 10 missing routes: ecommerce/stats, orders, orders/[id], customers, customers/[id], invoices, invoices/[id], search, products/bulk-stock, upload/image. Also missing: Customer/Order/OrderItem/Invoice models in schema, lowStockThreshold/isVisible fields on Product, stock-status.ts, phone.ts, rate-limit.ts.
+- Phase 2 (Restore Routes): Subagent created all 10 missing API route files + 3 lib files + 4 Prisma models + 2 Product fields. Updated existing product API routes to compute totalWarehouses from showroom + basement.
+- Phase 3 (Ecommerce): 3 tabs verified (Orders, Customers, Invoices). Orders tab shows stat cards + table. Customers tab shows search + table. Invoices tab shows table.
+- Phase 4 (Dashboard): Product KPIs load (Total Products, Low Stock). Ecommerce KPIs load via /api/ecommerce/stats (200).
+- Phase 5 (Search): Global search opens (⌘K) with all 9 scopes (Products, Orders, Customers, Invoices, Categories, Departments, Barcodes, ND Numbers, Item Codes).
+- Phase 6 (Regression Comparison): Root cause = codebase had reverted to a pre-ecommerce state. Missing models, routes, and lib files all restored.
+- Phase 7 (Smoke Test): ALL 8 routes return HTTP 200: ecommerce/stats, orders, customers, invoices, search, products, products/stats, health.
+- Phase 8 (Certification): All 7 sidebar pages load with content. Zero console errors. Sidebar has 7 items. Inventory has 3 tabs. Ecommerce has 3 tabs. Lint clean.
+
+Files created: 10 API routes + 3 lib files
+Files modified: prisma/schema.prisma (4 new models + 2 Product fields), products/route.ts, products/[id]/route.ts, types.ts

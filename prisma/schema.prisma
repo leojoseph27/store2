@@ -71,6 +71,8 @@ model Product {
   shuwaikhShowroom          Int      @default(0)
   shuwaikhBasement          Int      @default(0)
   totalWarehouses           Int      @default(0)
+  lowStockThreshold         Int      @default(10)
+  isVisible                 Boolean  @default(true)
   // Keep a denormalized primary image url for fast list rendering.
   primaryImageUrl           String?
   // Mandatory hierarchy: every product belongs to one department + category.
@@ -115,6 +117,7 @@ model Product {
   relationshipsFrom ProductRelationship[] @relation("FromProduct")
   relationshipsTo   ProductRelationship[] @relation("ToProduct")
   purchaseOrderItems PurchaseOrderItem[]
+  orderItems OrderItem[]
 
   @@index([productName])
   @@index([ndNumber])
@@ -626,5 +629,102 @@ model Notification {
 
   @@index([userId, isRead])
   @@index([createdAt])
+}
+
+// ===========================================================================
+// Ecommerce: customers, orders, order items, invoices
+// ===========================================================================
+
+model Customer {
+  id              String   @id @default(cuid())
+  firstName       String
+  lastName        String
+  email           String   @unique
+  phone           String?
+  normalizedPhone String?
+  address         String?
+  city            String?
+  country         String?
+  totalOrders     Int      @default(0)
+  totalSpend      Float    @default(0)
+  riskLevel       String   @default("green")
+  riskReason      String?
+  riskEvidence    String?
+  riskNotes       String?
+  riskFlaggedBy   String?
+  riskFlaggedAt   DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  orders Order[]
+
+  @@index([email])
+  @@index([normalizedPhone])
+  @@index([riskLevel])
+}
+
+model Order {
+  id              String   @id @default(cuid())
+  orderNumber     String   @unique
+  customerId      String
+  status          String   @default("pending")
+  paymentStatus   String   @default("unpaid")
+  paymentMethod   String?
+  subtotal        Float    @default(0)
+  tax             Float    @default(0)
+  shipping        Float    @default(0)
+  discount        Float    @default(0)
+  grandTotal      Float    @default(0)
+  notes           String?
+  orderDate       DateTime @default(now())
+  expectedDate    DateTime?
+  shippedDate     DateTime?
+  deliveredDate   DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  customer   Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  items      OrderItem[]
+  invoices   Invoice[]
+
+  @@index([customerId])
+  @@index([status])
+  @@index([paymentStatus])
+  @@index([orderDate])
+  @@index([orderNumber])
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  productId   String?
+  productName String
+  quantity    Int
+  unitPrice   Float
+  lineTotal   Float
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Invoice {
+  id            String   @id @default(cuid())
+  invoiceNumber String   @unique
+  orderId       String
+  amount        Float
+  status        String   @default("issued")
+  issuedDate    DateTime @default(now())
+  dueDate       DateTime?
+  paidDate      DateTime?
+  createdAt     DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([invoiceNumber])
+  @@index([status])
 }
 
