@@ -15,11 +15,13 @@ import { serializeRefund, refundDetailInclude } from '@/lib/returns-api'
 //
 // All writes run inside a single transaction so the refund record, invoice,
 // and order never drift apart.
-export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { id } = await ctx.params
+  const body = await req.json().catch(() => ({})) as { method?: string; notes?: string }
+
   const existing = await db.refund.findUnique({
     where: { id },
     include: {
@@ -41,18 +43,18 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
   }
 
   const updated = await db.$transaction(async (tx) => {
-    // 1) Transition the refund itself.
     const refund = await tx.refund.update({
       where: { id },
       data: {
         status: 'refunded',
         refundedBy: user.email,
         refundedAt: new Date(),
+        method: body.method ?? existing.method ?? null,
+        notes: body.notes?.trim() || existing.notes,
       },
       include: refundDetailInclude,
     })
 
-    // 2) Mark the linked invoice (if any) as refunded.
     if (existing.invoiceId) {
       await tx.invoice.updateMany({
         where: { id: existing.invoiceId },
@@ -60,7 +62,6 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
       })
     }
 
-    // 3) Mark the order's payment status as refunded.
     await tx.order.update({
       where: { id: existing.orderId },
       data: { paymentStatus: 'refunded' },
