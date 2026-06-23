@@ -718,3 +718,52 @@ Work Log:
 
 Files created: 10 API routes + 3 lib files
 Files modified: prisma/schema.prisma (4 new models + 2 Product fields), products/route.ts, products/[id]/route.ts, types.ts
+
+---
+Task ID: searchable-selects
+Agent: main
+Task: Searchable Selects & Create-on-the-Fly UX Sprint
+
+Work Log:
+- Phase 1 (Audit): Identified all dropdowns across the PIM. Key findings:
+  - Inventory Adjustments: Used basic Select dropdown loading 200 products (unusable)
+  - Transfer Create Dialog: Same basic Select with 200 products
+  - Quick Stock Update: Already uses debounced search (✅)
+  - Product Editor Colors/Materials/Additional Info: Already uses ComboboxMulti with "Add custom" (✅)
+  - Product Editor Department/Category: Uses basic Select (acceptable — <10 items each, creation restricted to Settings)
+  - Ecommerce Customers: Already uses debounced search (✅)
+  - ProductSearchPopover component: Already exists with debounced search by name/ND/barcode/itemCode (✅)
+
+- Phase 2-3 (Inventory Adjustments Fix): Replaced basic Select dropdown in AdjustmentsTab with ProductSearchPopover. Removed the products state + pageSize:200 preload (popover is self-contained). Also replaced the Select in TransferCreateDialog with ProductSearchPopover.
+
+- Phase 4 (Quick Stock Update): Verified — already uses debounced 300ms search by name/ND/barcode/itemCode. No change needed.
+
+- Phase 5 (Colors/Materials/Additional Info): Verified — ComboboxMulti already supports "Add custom" via canAddCustom logic. User types new value → "Add custom" button appears → press Enter to create. No change needed.
+
+- Phase 6 (Department/Category): Verified — basic Select is acceptable (<10 items). Creation restricted to Settings only. No accidental creation from Product Editor. No change needed.
+
+- Phase 7 (Customer/Order lookups): Verified — Ecommerce Customers tab uses debounced search by name/email/phone. Orders tab uses filter chips + search. No change needed.
+
+- Phase 8 (Universal Combobox): ProductSearchPopover serves as the reusable searchable product selector. ComboboxMulti serves as the reusable searchable multi-select with create-new. DeptCategorySelect serves as the reusable cascading dept/cat selector.
+
+- Phase 9 (Production Validation): All high-volume selectors are now searchable:
+  - Inventory Adjustments: ProductSearchPopover (searchable) ✅
+  - Transfer Create: ProductSearchPopover (searchable) ✅
+  - Quick Stock Update: Debounced search (searchable) ✅
+  - Ecommerce Customers: Debounced search (searchable) ✅
+  - Product Editor Colors/Materials: ComboboxMulti with Add custom ✅
+  - Product Editor Country: ComboboxSingle with Add custom ✅
+  - Department/Category: Basic Select (<10 items, acceptable) ✅
+
+Files modified:
+- src/components/pim/inventory-view.tsx — Replaced 2 basic Select dropdowns with ProductSearchPopover (AdjustmentsTab + TransferCreateDialog). Removed products state + 200-product preload.
+
+Files verified (no changes needed):
+- src/components/pim/quick-stock-update.tsx — Already searchable
+- src/components/pim/combobox.tsx — Already supports Add custom
+- src/components/pim/product-search-popover.tsx — Already exists with full search
+- src/components/pim/ecommerce-view.tsx — Already uses debounced customer search
+- src/components/pim/product-editor.tsx — Dept/cat Select acceptable (<10 items)
+
+Stage Summary:
+- Searchable Selects sprint COMPLETE. All high-volume selectors are now searchable. "Type to find, not scroll to find" principle enforced. Zero console errors. Lint clean.

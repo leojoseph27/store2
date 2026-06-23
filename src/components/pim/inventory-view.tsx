@@ -32,6 +32,7 @@ import {
 } from '@/lib/api-client'
 import { useApp } from '@/lib/store'
 import { QuickStockUpdate } from '@/components/pim/quick-stock-update'
+import { ProductSearchPopover } from '@/components/pim/product-search-popover'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -980,21 +981,9 @@ function TransferCreateDialog({
             <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
               {items.map((it) => (
                 <div key={it.key} className="flex items-center gap-2">
-                  <Select
-                    value={it.productId}
-                    onValueChange={(v) => updateItem(it.key, { productId: v })}
-                  >
-                    <SelectTrigger className="min-w-0 flex-1">
-                      <SelectValue placeholder="Select product…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {products.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.productName}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div className="min-w-0 flex-1">
+                    <ProductSearchPopover value={it.productId} onChange={(v) => updateItem(it.key, { productId: v })} placeholder="Search product…" />
+                  </div>
                   <Input
                     type="number"
                     min={1}
@@ -1202,7 +1191,6 @@ function TransferDetailDialog({
 
 function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([])
-  const [products, setProducts] = useState<Product[]>([])
   const [productId, setProductId] = useState('')
   const [warehouseId, setWarehouseId] = useState('')
   const [type, setType] = useState<'adjustment' | 'damage' | 'return'>('adjustment')
@@ -1214,10 +1202,6 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
 
   useEffect(() => {
     api.listWarehouses(true).then((r) => setWarehouses(r.data)).catch(() => undefined)
-    api
-      .listProducts({ page: 1, pageSize: 200, sortBy: 'productName', sortDir: 'asc' })
-      .then((r) => setProducts(r.data))
-      .catch(() => undefined)
   }, [])
 
   // Pre-fill the sign hint based on type: damage defaults to negative,
@@ -1276,18 +1260,7 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>Product</Label>
-            <Select value={productId} onValueChange={setProductId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select product…" />
-              </SelectTrigger>
-              <SelectContent>
-                {products.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.productName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <ProductSearchPopover value={productId} onChange={setProductId} placeholder="Search product to adjust…" />
           </div>
           <div className="space-y-1.5">
             <Label>Warehouse</Label>
