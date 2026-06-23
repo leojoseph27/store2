@@ -881,3 +881,31 @@ Lint: `bun run lint` exits 0, no errors/warnings.
 
 Stage Summary:
 - Phase 1-6 COMPLETE. Per-product low-stock threshold replaces the global hardcoded value 10. Stock status is now computed per-product. Advanced filters (Color, Material, Country, Visibility, Stock Status) work via a side drawer with live counts. All filtering happens at the DB level (except stockStatus which post-filters in JS due to SQLite column-comparison limitation). Export respects all new filters. Browser-verified end-to-end.
+
+---
+Task ID: business-workflow-audit
+Agent: main
+Task: Complete end-to-end business operations audit (10 phases)
+
+Work Log:
+- Phase 1 (Data Integrity): Ran comprehensive DB audit checking products (dept/cat/slug/price/stock math), orders (customer/items/total math/cancelled+paid), invoices (order/customer/items/amount match/status), customers (totalOrders/totalSpend recomputed), inventory txns (quantity math). Result: 0 issues across all 5 entity types. Seed data is clean.
+- Phase 2 (Order Flow): Created a real order via POST /api/orders (5 units of Wire Mesh Decking, customer Imran Khan). Result: Order created with correct totals (73.75), customer aggregates updated (orders 0→1, spend 0→73.75). BUT: stock did NOT decrease (120→120, should be 115), NO invoice auto-generated, NO inventory transaction (stock-out ledger entry) created. The order POST route only creates the order + updates customer aggregates — it does not touch inventory or invoices.
+- Phase 3 (Invoice Validation): All 36 invoices have valid order + customer + line items + matching amounts. 0 broken invoices. (This was already fixed in the previous invoice-integrity sprint.)
+- Phase 4 (Returns Workflow): NO returns model in schema. NO returns API route. NO return workflow (request→approval→received→refund→restock). The inventory lib has a 'return' transaction TYPE but it's only used for manual stock adjustments via /api/inventory/adjust — there's no customer-facing return request, no approval flow, no return tracking against an order.
+- Phase 5 (Refund Workflow): NO refund model in schema. NO refund API route. NO refund status (pending/approved/rejected/refunded). The Invoice model has a 'status' field that can be 'refunded' but there's no refund request workflow, no reason tracking, no audit trail for refunds. The ActivityLog model exists but isn't used for refund logging.
+- Phase 6 (Stock Movement): InventoryTransaction supports 6 types: stock-in, stock-out, transfer, adjustment, return, damage. Missing: 'expired' type (for perishables write-off) and 'sale' type (orders don't create ledger entries — stock-out is only used via manual /api/inventory/adjust). All 76 existing transactions are 'stock-in' (opening stock from seed). Zero stock-out entries despite 50 orders existing.
+- Phase 7 (Customer Risk): UI has red/yellow risk banners in Order Detail dialog ("High Risk Customer. Verify customer before dispatching goods."). BUT: the POST /api/orders route does NOT check customer riskLevel — a red customer can place an order with no backend warning, no block, no override logging. Risk is purely a display attribute, not an operational control.
+- Phase 8 (Warehouse Audit): Warehouse API is complete — POST (create with name/code/address/isActive), GET (list with withInactive), PUT (edit with uniqueness checks), DELETE (blocks if inventory records reference it). Archive works via isActive=false on PUT. All 4 operations functional.
+- Phase 9 (Website Readiness): Public API (/api/public/products) filters by status in ['approved','published'] + completion ≥80%, but does NOT filter by isVisible=true. Result: 2 hidden products (Foldable Picnic Table, Steel Mezzanine Floor Panel — both isVisible=false but status=published) LEAK to the public website. Additionally, 2 out-of-stock products (stock=0) appear on the website with no "unavailable" flag.
+- Phase 10 (Full Simulation): Cannot complete the full cycle (import→stock→customer→order→invoice→deliver→return→refund→restock) because: (a) orders don't decrement stock, (b) no returns workflow, (c) no refunds workflow. The first 5 steps work (import/stock/customer/order/invoice-via-POST), but steps 7-9 (return/refund/restock) have no implementation.
+
+Stage Summary:
+- Data integrity: CLEAN (0 issues).
+- Order flow: BROKEN (no stock decrement, no auto-invoice, no ledger entry).
+- Returns: MISSING entirely.
+- Refunds: MISSING entirely.
+- Stock movements: Missing 'expired' type; orders don't create ledger entries.
+- Customer risk: Display-only, no backend enforcement.
+- Warehouse: Fully functional.
+- Website readiness: 2 hidden products leak; out-of-stock products visible.
+- Full simulation: BLOCKED at steps 7-9.
