@@ -428,7 +428,7 @@ export function ExportCenter() {
 
         {/* Right: summary + run */}
         <div className="space-y-5">
-          <Card className="lg:sticky lg:top-20">
+          <Card>
             <CardHeader>
               <CardTitle className="text-base">Summary</CardTitle>
             </CardHeader>

@@ -759,7 +759,7 @@ export function ProductEditor() {
 
         {/* Sidebar: inventory + primary preview */}
         <div className="space-y-4">
-          <Card className="lg:sticky lg:top-20">
+          <Card>
             <CardHeader>
               <CardTitle className="text-base">Inventory</CardTitle>
             </CardHeader>

@@ -226,7 +226,7 @@ export function SettingsView({ user }: SettingsViewProps) {
     <div className="mx-auto w-full max-w-7xl">
       <div className="grid gap-5 lg:grid-cols-[240px_1fr]">
         {/* Left nav (desktop sticky, mobile collapsible) */}
-        <aside className="lg:sticky lg:top-20 lg:self-start">
+        <aside>
           {/* Mobile toggle */}
           <Button
             variant="outline"
