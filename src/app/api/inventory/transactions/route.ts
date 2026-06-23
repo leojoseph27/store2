@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
@@ -14,6 +15,8 @@ import { db } from '@/lib/db'
 //     page         1-based page number (default 1)
 //     pageSize     rows per page (default 50, max 200) — overrides `limit`
 export async function GET(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const sp = req.nextUrl.searchParams
   const type = sp.get('type') || undefined
   const warehouseId = sp.get('warehouseId') || undefined

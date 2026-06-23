@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
+import { getCurrentUser } from '@/lib/auth'
 import { productFullInclude, resolveSortBy, type ProductWithRelations } from '@/lib/product-include'
 import { computeCompletion } from '@/lib/completion'
 import type { ProductInput, ProductListResponse } from '@/lib/types'
@@ -23,6 +24,9 @@ function serialize(product: ProductWithRelations) {
 //   stockStatus (in|low|out)  → uses per-product lowStockThreshold (post-filter,
 //                               since SQLite can't compare two columns in Prisma)
 export async function GET(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   const params = req.nextUrl.searchParams
   const search = params.get('search')?.trim() || undefined
   const page = Math.max(1, Number(params.get('page') ?? '1'))
@@ -185,6 +189,9 @@ function matchesReviewFilter(p: ReturnType<typeof serialize>, filter: string): b
 
 // POST /api/products  -> create a single product with all child collections.
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   const input = (await req.json()) as ProductInput
   if (!input?.productName || !input.productName.trim()) {
     return NextResponse.json({ error: 'Product Name is required' }, { status: 400 })

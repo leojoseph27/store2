@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { productFullInclude } from '@/lib/product-include'
@@ -7,6 +8,8 @@ import type { ReviewStats, Product } from '@/lib/types'
 // GET /api/products/review-stats
 // Returns the Completion Dashboard metrics used by the Review Queue page.
 export async function GET() {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const products = await db.product.findMany({ include: productFullInclude })
 
   let totalScore = 0

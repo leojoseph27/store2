@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { productFullInclude } from '@/lib/product-include'
@@ -15,6 +16,8 @@ import type { Product } from '@/lib/types'
 // Approval is special-cased: 'approve' validates every product against the
 // required-field rules and returns 422 with a list of blockers if any fail.
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const body = (await req.json()) as {
     action: 'delete' | 'move' | 'setStatus' | 'assignDepartment' | 'assignCategory'
     ids: string[]

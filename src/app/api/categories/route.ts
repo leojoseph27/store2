@@ -1,9 +1,12 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { slugify, uniqueSlug } from '@/lib/slug'
 
 // GET /api/categories?departmentId=...  (optionally filter by department)
 export async function GET(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const departmentId = req.nextUrl.searchParams.get('departmentId') || undefined
   const withInactive = req.nextUrl.searchParams.get('withInactive') === 'true'
   const categories = await db.category.findMany({
@@ -29,6 +32,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/categories  -> create a category under a department.
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const body = (await req.json()) as {
     departmentId: string
     name: string

@@ -1,9 +1,12 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { slugify, uniqueSlug } from '@/lib/slug'
 
 // GET /api/departments  -> list all departments with category + product counts.
 export async function GET(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const withInactive = req.nextUrl.searchParams.get('withInactive') === 'true'
   const departments = await db.department.findMany({
     where: withInactive ? undefined : { isActive: true },
@@ -17,6 +20,8 @@ export async function GET(req: NextRequest) {
 
 // POST /api/departments  -> create a new department.
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const body = (await req.json()) as { name: string; description?: string; isActive?: boolean; sortOrder?: number }
   if (!body?.name?.trim()) {
     return NextResponse.json({ error: 'Name is required' }, { status: 400 })

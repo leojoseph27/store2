@@ -1,9 +1,12 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { slugify } from '@/lib/slug'
 
 // GET /api/categories/[id]
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const cat = await db.category.findUnique({
     where: { id },
@@ -23,6 +26,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 
 // PUT /api/categories/[id]  -> edit (optionally move department).
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const body = (await req.json()) as {
     name?: string
@@ -81,6 +86,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
 
 // DELETE /api/categories/[id]  (products get SetNull on categoryId)
 export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const existing = await db.category.findUnique({ where: { id } })
   if (!existing) return NextResponse.json({ error: 'Category not found' }, { status: 404 })

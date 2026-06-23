@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { transferStock } from '@/lib/inventory'
@@ -7,6 +8,8 @@ type TransferStatus = 'draft' | 'pending' | 'approved' | 'completed' | 'cancelle
 // GET /api/inventory/transfers/[id]
 //   Returns a single transfer with all its items (product names joined).
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const t = await db.stockTransfer.findUnique({
     where: { id },
@@ -80,6 +83,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 //   A transfer can only be completed once.  Re-completing or completing an
 //   already-cancelled transfer returns 409.
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const body = (await req.json()) as { status?: string; notes?: string | null }
 

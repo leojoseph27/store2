@@ -1,8 +1,11 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
 // GET /api/warehouses/[id]  (id may be the cuid or the code)
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const warehouse = await db.warehouse.findFirst({
     where: {
@@ -20,6 +23,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 
 // PUT /api/warehouses/[id]
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const body = (await req.json()) as {
     name?: string
@@ -82,6 +87,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
 // (per Prisma schema, both use onDelete: Cascade / SetNull).  We block the
 // operation if any stock-on-hand is still recorded to avoid silent data loss.
 export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const existing = await db.warehouse.findUnique({
     where: { id },

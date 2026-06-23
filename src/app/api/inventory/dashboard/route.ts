@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { computeInventoryValuation } from '@/lib/inventory'
@@ -13,6 +14,8 @@ import type { InventoryDashboard, InventoryTransaction } from '@/lib/types'
 //     - recentTransactions  last 10 ledger rows (with product/warehouse names)
 //     - topStocked      top 5 products by total stock units (with value)
 export async function GET(_req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   // 1. Valuation (units + value, broken down per warehouse).
   const valuation = await computeInventoryValuation()
 

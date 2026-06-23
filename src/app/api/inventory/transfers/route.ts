@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { generateReferenceNumber } from '@/lib/inventory'
@@ -6,6 +7,8 @@ import { generateReferenceNumber } from '@/lib/inventory'
 //   Lists stock transfers with from/to warehouse names and an item count for
 //   each transfer (so the table can show "3 items" without an extra fetch).
 export async function GET() {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const transfers = await db.stockTransfer.findMany({
     orderBy: [{ createdAt: 'desc' }],
     include: {
@@ -49,6 +52,8 @@ export async function GET() {
 //     items            { productId, variantId?, quantity }[]  (>= 1 item)
 //     createdBy?       optional actor (defaults 'admin')
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const body = (await req.json()) as {
     fromWarehouseId?: string
     toWarehouseId?: string

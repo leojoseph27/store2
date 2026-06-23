@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { previewExport, type ExportMode, type ImageMode, type ThumbnailSize, type ExportFilters } from '@/lib/export-engine'
 
@@ -6,6 +7,8 @@ import { previewExport, type ExportMode, type ImageMode, type ThumbnailSize, typ
 // the given export options WITHOUT generating the file.  Used by the Export
 // Center to show a preview card before the operator commits.
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const body = (await req.json()) as Record<string, unknown>
   const mode = (body.mode as ExportMode) ?? 'catalog'
   const imageMode = (body.imageMode as ImageMode) ?? 'primary'

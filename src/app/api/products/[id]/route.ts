@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { productFullInclude, type ProductWithRelations } from '@/lib/product-include'
@@ -14,6 +15,8 @@ function serialize(product: ProductWithRelations) {
 
 // GET /api/products/[id]
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const product = await db.product.findUnique({ where: { id }, include: productFullInclude })
   if (!product) return NextResponse.json({ error: 'Product not found' }, { status: 404 })
@@ -22,6 +25,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 
 // PUT /api/products/[id]
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const input = (await req.json()) as ProductInput
   const existing = await db.product.findUnique({ where: { id }, include: productFullInclude })
@@ -188,6 +193,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
 
 // DELETE /api/products/[id]
 export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const existing = await db.product.findUnique({ where: { id } })
   if (!existing) return NextResponse.json({ error: 'Product not found' }, { status: 404 })

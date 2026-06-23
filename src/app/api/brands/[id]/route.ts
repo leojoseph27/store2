@@ -1,9 +1,12 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { slugify } from '@/lib/slug'
 
 // GET /api/brands/[id]  (id may be the cuid or the slug)
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const brand = await db.brand.findFirst({
     where: { OR: [{ id }, { slug: id }] },
@@ -19,6 +22,8 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
 
 // PUT /api/brands/[id]  -> update a brand.
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const body = (await req.json()) as {
     name?: string
@@ -70,6 +75,8 @@ export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string 
 
 // DELETE /api/brands/[id]  (products get SetNull on brandId)
 export async function DELETE(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const { id } = await ctx.params
   const existing = await db.brand.findUnique({ where: { id } })
   if (!existing) return NextResponse.json({ error: 'Brand not found' }, { status: 404 })

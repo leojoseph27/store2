@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { recordTransaction } from '@/lib/inventory'
 
@@ -18,6 +19,8 @@ import { recordTransaction } from '@/lib/inventory'
 //     notes?           optional extra context
 //     user?            optional actor name (defaults to 'system')
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const body = (await req.json()) as {
     productId?: string
     variantId?: string | null

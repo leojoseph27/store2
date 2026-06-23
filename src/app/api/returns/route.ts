@@ -148,24 +148,49 @@ export async function POST(req: NextRequest) {
   }
 
   // Quantity validation: returned qty per line item cannot exceed original.
-  // We look at every item that references an orderItemId; if the same line
-  // item is returned multiple times across separate Returns, we sum those too.
+  // We look at every item that references an orderItemId OR productId; if the
+  // same line item is returned multiple times across separate Returns, we sum
+  // those too.
   const orderItemMap = new Map(order.items.map((oi) => [oi.id, oi]))
+  // Also build a productId → orderItem map for items without orderItemId.
+  const orderItemByProduct = new Map<string, typeof order.items>()
+  for (const oi of order.items) {
+    if (oi.productId && !orderItemByProduct.has(oi.productId)) {
+      orderItemByProduct.set(oi.productId, oi)
+    }
+  }
   for (let i = 0; i < items.length; i++) {
     const it = items[i]
-    if (!it.orderItemId) continue
-    const orderItem = orderItemMap.get(it.orderItemId)
-    if (!orderItem) {
-      return NextResponse.json(
-        { error: `Item ${i + 1}: orderItemId does not belong to this order` },
-        { status: 422 },
-      )
+    // Resolve the order item: prefer orderItemId, fall back to productId match.
+    let orderItem: (typeof order.items)[number] | undefined
+    if (it.orderItemId) {
+      orderItem = orderItemMap.get(it.orderItemId)
+      if (!orderItem) {
+        return NextResponse.json(
+          { error: `Item ${i + 1}: orderItemId does not belong to this order` },
+          { status: 422 },
+        )
+      }
+    } else if (it.productId) {
+      orderItem = orderItemByProduct.get(it.productId)
+      if (!orderItem) {
+        return NextResponse.json(
+          { error: `Item ${i + 1}: product does not belong to this order` },
+          { status: 422 },
+        )
+      }
+    } else {
+      // No orderItemId and no productId — can't validate quantity.
+      continue
     }
     // Sum qty already returned against this line item (excluding rejected returns).
     const priorReturned = await db.returnItem.aggregate({
       _sum: { quantity: true },
       where: {
-        orderItemId: it.orderItemId,
+        OR: [
+          ...(it.orderItemId ? [{ orderItemId: it.orderItemId }] : []),
+          ...(it.productId ? [{ productId: it.productId, return: { orderId: order.id } }] : []),
+        ],
         return: { status: { not: 'rejected' } },
       },
     })

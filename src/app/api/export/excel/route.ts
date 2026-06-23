@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { productFullInclude, resolveSortBy } from '@/lib/product-include'
@@ -10,6 +11,8 @@ import type { ProductWithRelations } from '@/lib/product-include'
 //        minPrice, maxPrice, inStockOnly, departmentId, categoryId, colors,
 //        materials, countries, visibility, stockStatus.
 export async function GET(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const params = req.nextUrl.searchParams
   const search = params.get('search')?.trim() || undefined
   const sortBy = resolveSortBy(params.get('sortBy') ?? undefined)

@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 
@@ -24,6 +25,8 @@ import { db } from '@/lib/db'
 // columns (totalWarehouses <= lowStockThreshold) directly.
 
 export async function GET(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const params = req.nextUrl.searchParams
   const search = params.get('search')?.trim() || undefined
   const minPrice = params.get('minPrice')

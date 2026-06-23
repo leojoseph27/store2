@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { readWorkbook, suggestMappings, validateRow } from '@/lib/excel'
 import type { ImportPreviewResponse } from '@/lib/types'
@@ -7,6 +8,8 @@ import type { ImportPreviewResponse } from '@/lib/types'
 // Returns detected columns, suggested mappings and a validated preview of
 // the first 25 rows so the operator can adjust mappings before importing.
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const form = await req.formData()
   const file = form.get('file')
   if (!(file instanceof File)) {
