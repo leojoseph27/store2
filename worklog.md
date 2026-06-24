@@ -1462,3 +1462,28 @@ Stage Summary:
 - No schema changes, no migrations, no DB data changes (aggregates computed on-the-fly).
 - Lint: 0 errors. Browser: both defects verified fixed.
 - GitHub Push Status: BLOCKED — awaiting user approval.
+
+---
+Task ID: real-business-operations-audit
+Agent: main
+Task: Real Business Operations Audit — determine whether the PIM can realistically operate AL-NASSIM GOLDEN GROUP on a daily basis. Think like Warehouse/Sales/CS/Manager/Ecommerce Admin/Accountant. Audit only — no code changes, no commit, no push.
+
+Work Log:
+- PHASE 1 (Product mgmt): Verified create/edit/discontinue/hide/restore(images)/history all exist. Found NO duplicate/clone product feature (grep across product-editor/products-view/api-client → 0 matches). Restore is via PUT status change (functional, no dedicated route).
+- PHASE 2 (Inventory): Verified InventoryTransaction schema has user/reason/referenceNumber/notes/createdAt/quantityBefore/Changed/After (full traceability). Found GAP: /api/inventory/adjust authenticates user (line 22) but stamps `body.user?.trim() || 'admin'` (line 75) instead of user.email — manual stock movements are attributed to client-supplied text, not the authenticated actor. Order create/cancel and return receive DO stamp userEmail/user.email correctly.
+- PHASE 3 (Sales): Verified customer CRUD, order CRUD, status flow (8 states), ship/deliver auto-stamp dates, cancel restores stock + voids invoices + decrements customer totals.
+- PHASE 4 (CS): Confirmed (from prior audit) customer dialog shows orders + risk + notes + summary counts, but does NOT list individual return/refund records (only a count). CS must tab-switch to Returns/Refunds tabs to find a customer's specific RET-/REF-.
+- PHASE 5 (Returns/Refunds): Verified full workflows + audit trails (requestedBy/At, approvedBy/At, receivedBy/At, rejectedBy/At + rejectionReason for returns; requestedBy/At, approvedBy/At, rejectedBy/At, refundedBy/At for refunds). Method persists on refund issue. Regression-protected.
+- PHASE 6 (Management): Confirmed ecommerce stats (today/week/month revenue + status/risk breakdowns), inventory valuation, catalog KPIs. Confirmed NO trend charts, NO top-products-by-revenue, NO return-rate/refund-rate metrics (grep → 0 matches).
+- PHASE 7 (Website): Verified public API filters isVisible=true AND isDiscontinued=false AND status IN [approved,published] AND completion>=80%. Out-of-stock appears with stock=0. Low-stock has no public-facing flag (PIM-internal only).
+- PHASE 8 (Security): Confirmed 6-role RBAC, session auth, getCurrentUser on all non-public routes. Audit gaps (from prior audit): order status transitions, product CRUD, invoice actions, customer risk changes NOT in ActivityLog. Login rate-limit helper exists but unwired.
+- PHASE 9 (DR): Verified recovery package complete (18 sections), changelog + non-regression rules + audit scripts (49 workspace + 4 data-integrity business-sim checks) all pass, fresh-machine rebuild path documented (6-step seed order).
+- PHASE 10-11: Compiled brutally detailed missing-features list (CRITICAL/IMPORTANT/OPTIONAL) + business readiness score.
+
+Stage Summary:
+- Readiness score: 78/100.
+- Can operate daily: YES for core transactional loop (catalog→order→invoice→return→refund→website feed).
+- Cannot yet operate well: management trend reporting, CS return/refund visibility per customer, audit-trail breadth for non-cancel order transitions + product CRUD + invoices + risk changes, manual-stock-movement user attribution.
+- 2 CRITICAL pre-scale items: (1) ActivityLog coverage gaps, (2) manual inventory adjust doesn't stamp authenticated user.
+- No code changed. No git operations.
+- GitHub Push Status: BLOCKED — awaiting user approval.
