@@ -122,3 +122,28 @@ Hidden, discontinued, draft, or incomplete products must NEVER appear on the web
 - History tab must be disabled when creating a new product (no `editingId`)
 - History tab must lazy-load data only when clicked
 - Product Editor must include: Low Stock Warning Threshold field, Visible on storefront toggle, Discontinued toggle
+
+## 14. Business Simulation Fixes (Return/Refund Integrity)
+
+These rules protect fixes applied during the Full Business Process Simulation. They are
+enforced by `scripts/audit-workspace.ts` (static source checks) and `scripts/data-integrity.ts`
+(runtime data checks). Violating any of them is a regression and must be reverted.
+
+RULE:
+Return validation must only evaluate returns belonging to the same order item.
+The `priorReturned` aggregate query in `POST /api/returns` MUST be scoped to
+`return: { orderId: order.id, status: { not: 'rejected' } }`. It must NEVER use an
+unscoped `OR` that includes `{ orderItemId: undefined }` (Prisma treats `undefined`
+as "match any", which would sum returns from ALL orders for the same product).
+
+RULE:
+Return number generation must support at least 20 retry attempts.
+The `RET-YYYYMMDD-XXXX` generation loop in `POST /api/returns` MUST use a bound of
+`attempt < 20` (or higher). A lower bound (e.g. 5) exhausts when more than that many
+same-day returns already exist, blocking return creation.
+
+RULE:
+Refund number generation must support at least 20 retry attempts.
+The `REF-YYYYMMDD-XXXX` generation loop in `POST /api/refunds` MUST use a bound of
+`attempt < 20` (or higher). A lower bound (e.g. 5) exhausts when more than that many
+same-day refunds already exist, blocking refund creation.

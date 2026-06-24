@@ -104,3 +104,38 @@
 - `totalWarehouses` — Stock level (0 = out of stock)
 - `lowStockThreshold` — Per-product threshold for low-stock warning
 - Public API filter: `isVisible=true AND isDiscontinued=false AND status IN [approved,published] AND completion>=80%`
+
+---
+
+## Business Simulation Fixes
+
+> These fixes were applied during the Full Business Process Simulation (15-phase end-to-end
+> workflow verification). Each fix is protected by non-regression rules and audit scripts so
+> it cannot silently disappear in a future recovery.
+
+### Fix 1 — Return Validation Scoping Bug
+
+| Field | Details |
+|-------|---------|
+| **Root cause** | The `priorReturned` aggregate query in `POST /api/returns` used an `OR` clause that included `{ orderItemId: it.orderItemId }` where `orderItemId` was `undefined`. Prisma treats `{ orderItemId: undefined }` as "match any record", so the query summed return items across **ALL orders** for the matching product — not just returns for the current order. |
+| **Files affected** | `src/app/api/returns/route.ts` |
+| **Behavior before** | A new return on an order that had **never** been returned before was rejected with `"cannot return N (already returned X, original qty Y)"` where `X` was the total quantity of that product returned across **every other order** in the system. Returns were effectively blocked once any order had returned that product. |
+| **Behavior after** | The query is always scoped to `return: { orderId: order.id, status: { not: 'rejected' } }` and matches by either `orderItemId` (when provided) or `productId` (fallback) — never via an unscoped `OR`. Returns now validate quantity **only against returns belonging to the same order item**. |
+
+### Fix 2 — Return Number Retry Exhaustion
+
+| Field | Details |
+|-------|---------|
+| **Root cause** | The `RET-YYYYMMDD-XXXX` generation loop retried only **5 times** on P2002 (unique constraint) collisions. After seeding 18 returns with today's date, the 5-attempt budget could not skip past the existing sequence numbers, so new return creation failed with `"Failed to generate a unique return number"`. |
+| **Files affected** | `src/app/api/returns/route.ts` |
+| **Behavior before** | `for (let attempt = 0; attempt < 5; attempt++)` — return creation failed after the 5th collision when more than 5 same-day returns already existed. |
+| **Behavior after** | `for (let attempt = 0; attempt < 20; attempt++)` — the generator now supports at least **20 retry attempts**, allowing up to 20 same-day collisions to be skipped before failing. |
+
+### Fix 3 — Refund Number Retry Exhaustion
+
+| Field | Details |
+|-------|---------|
+| **Root cause** | The `REF-YYYYMMDD-XXXX` generation loop retried only **5 times** on P2002 collisions. Identical exhaustion pattern to Fix 2 — after seeding 18 refunds with today's date, new refund creation failed with `"Failed to generate a unique refund number"`. |
+| **Files affected** | `src/app/api/refunds/route.ts` |
+| **Behavior before** | `for (let attempt = 0; attempt < 5; attempt++)` — refund creation failed after the 5th collision when more than 5 same-day refunds already existed. |
+| **Behavior after** | `for (let attempt = 0; attempt < 20; attempt++)` — the generator now supports at least **20 retry attempts**, allowing up to 20 same-day collisions to be skipped before failing. |

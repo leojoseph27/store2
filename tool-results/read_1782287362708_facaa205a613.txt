@@ -1,0 +1,1600 @@
+     1→# PIM STUDIO — Master Project Recovery Package
+     2→
+     3→> **The single source of truth.** If the entire repository is deleted, a developer or AI agent can rebuild the complete PIM Studio platform from scratch using only this document.
+     4→>
+     5→> **Target size: 20,000+ words.** Every feature, every workflow, every calculation, every business rule, every API, every database relationship, and every bug fix is documented here.
+     6→
+     7→---
+     8→
+     9→## SECTION 1 — PROJECT IDENTITY
+    10→
+    11→| Field | Value |
+    12→|-------|-------|
+    13→| **Project name** | PIM STUDIO |
+    14→| **Company** | AL-NASSIM GOLDEN GROUP |
+    15→| **Purpose** | Product Information Management System for Ecommerce Operations |
+    16→| **Target users** | Ecommerce/catalog team (not ERP, not accounting, not procurement) |
+    17→| **Technology** | Next.js 16 (App Router) + TypeScript + Prisma + SQLite + Tailwind CSS 4 + shadcn/ui |
+    18→
+    19→### What the system does
+    20→
+    21→- Product catalog management (CRUD, bulk operations, Excel import/export)
+    22→- Stock management (Showroom + Basement, quick stock update, adjustments, damage write-offs)
+    23→- Order processing (create, status flow, stock reservation, cancellation)
+    24→- Customer management (risk system, notes, order history)
+    25→- Invoice generation (from shipped/delivered orders)
+    26→- Returns processing (create → approve → receive → auto-restock)
+    27→- Refund processing (create → approve → issue, with method persistence)
+    28→- Public website API (product feed for ecommerce storefront)
+    29→- Global search (⌘K, 9 scopes)
+    30→- Image management (upload, replace, delete, reorder, set primary)
+    31→- Import (Create/Update/Upsert modes with matching by ND/Barcode/Item Code)
+    32→- Export (standard, catalog, full-catalog, advanced)
+    33→
+    34→### What the system does NOT do
+    35→
+    36→- ERP operations (procurement, suppliers, purchase orders)
+    37→- Accounting
+    38→- Warehouse management (only 2 fixed locations: Showroom + Basement)
+    39→- Payment processing
+    40→- Shipping integration
+    41→- Email notifications
+    42→
+    43→---
+    44→
+    45→## SECTION 2 — COMPLETE SYSTEM MAP
+    46→
+    47→### Dashboard
+    48→
+    49→| Element | Details |
+    50→|---------|---------|
+    51→| **Purpose** | Overview of catalog, stock, and ecommerce KPIs |
+    52→| **Stat cards** | Total Products, Warehouse Stock, Low Stock (≤10), With Images, Missing Content |
+    53→| **Charts** | Stock breakdown (Showroom 52% / Basement 48%), Inventory by Department → Category |
+    54→| **Buttons** | Import from Excel, Manage products |
+    55→| **API** | `GET /api/products/stats`, `GET /api/products?pageSize=20` |
+    56→
+    57→### Products
+    58→
+    59→| Element | Details |
+    60→|---------|---------|
+    61→| **Purpose** | Search, filter, and manage the full product catalog |
+    62→| **Search** | By name, ND number, barcode, item code (debounced 350ms) |
+    63→| **Filters** | Department dropdown, Category dropdown, Filters button (opens Sheet drawer) |
+    64→| **Filter drawer** | Stock Status (In/Low/Out), Visibility (Visible/Hidden), Price Range, Color (multi-select), Material (multi-select), Country (multi-select) |
+    65→| **Stock chips** | All / In Stock / Low Stock / Out of Stock / Visible / Hidden (with live counts) |
+    66→| **Table columns** | Product (thumbnail + name + ND), Department, Category, Barcode, Price, Stock, Status, Actions |
+    67→| **Row actions** | Edit (opens Product Editor), Delete (confirm dialog) |
+    68→| **Bulk actions** | Move (department/category), Export selected, Delete selected |
+    69→| **Pagination** | 20 per page, prev/next/first/last |
+    70→| **API** | `GET /api/products`, `GET /api/products/counts`, `GET /api/products/facets` |
+    71→
+    72→### Product Editor
+    73→
+    74→| Element | Details |
+    75→|---------|---------|
+    76→| **Tabs** | Details (form), History (stock movement timeline, lazy-loaded) |
+    77→| **Header** | Product image, name (inline edit), price, stock, Cancel + Save buttons |
+    78→| **General Information** | Department (required), Category (required), Brand (optional), Status |
+    79→| **Descriptions** | Overview, Short Description, Exceed English, Exceed Arabic (RTL) |
+    80→| **Identifiers** | ND Number, Barcode (unique), Item Code (unique), SR |
+    81→| **Dimensions** | Length, Width, Height, Diameter, Volume, PCS |
+    82→| **Origin** | Made In (country) |
+    83→| **SEO** | Slug, Meta Title, Meta Description, Keywords, Canonical URL, OG fields |
+    84→| **Homepage Flags** | Featured, Best Seller, New Arrival, Promotional, Clearance, Recommended |
+    85→| **Features** | Sortable repeater (dnd-kit) |
+    86→| **Specifications** | Sortable repeater |
+    87→| **Applications** | Sortable repeater |
+    88→| **Colors** | Multi-select with "Add custom" (ComboboxMulti) |
+    89→| **Materials** | Multi-select with "Add custom" |
+    90→| **Additional Info** | Multi-select with "Add custom" |
+    91→| **Media** | Image Manager (upload, replace, delete, reorder, set primary) |
+    92→| **Inventory & Visibility** | Showroom stock, Basement stock, Total stock (read-only), Low Stock Threshold, Stock status badge, Warning banner, Visible toggle, Discontinued toggle |
+    93→| **Completion indicator** | Live score (0-100%) with missing field chips |
+    94→| **Sticky save bar** | Bottom of form, Cancel + Save buttons |
+    95→| **API** | `GET/PUT /api/products/[id]`, `POST /api/products`, `POST /api/upload/image` |
+    96→
+    97→### Catalog Health
+    98→
+    99→| Element | Details |
+   100→|---------|---------|
+   101→| **Tabs** | Review Queue, Data Quality, SEO Health |
+   102→| **Review Queue** | Products pending review with Approve/Reject actions |
+   103→| **Data Quality** | Completion score distribution, top issues, worst products |
+   104→| **SEO Health** | SEO field coverage, critical issues table |
+   105→| **API** | `GET /api/products/review-stats`, `GET /api/products?reviewFilter=...` |
+   106→
+   107→### Inventory
+   108→
+   109→| Element | Details |
+   110→|---------|---------|
+   111→| **Tabs** | Stock Ledger, Stock Movements, Quick Stock Update |
+   112→| **Stat cards** | Inventory Value (KWD), Total Units, Low Stock, Out of Stock |
+   113→| **Stock by Warehouse** | Showroom + Basement breakdown with progress bars |
+   114→| **Top Stocked Products** | Top 5 by units + value |
+   115→| **Stock Ledger** | Paginated transaction history with type/warehouse filters |
+   116→| **Stock Movements** | Form: Product (searchable), Location, Movement Type (Stock Arrival/Adjustment/Damage/Return Restock), Direction (+/-), Quantity, Reason (required), Reference Number, Notes |
+   117→| **Quick Stock Update** | Spreadsheet with Current Stock, Stock Change (+/-), Resulting Stock. Search, sort, filter. Sticky save footer with dirty count. |
+   118→| **API** | `GET /api/inventory/dashboard`, `GET /api/inventory/transactions`, `POST /api/inventory/adjust`, `POST /api/products/bulk-stock` |
+   119→
+   120→### Ecommerce
+   121→
+   122→| Element | Details |
+   123→|---------|---------|
+   124→| **Tabs** | Orders, Customers, Invoices, Returns, Refunds |
+   125→| **Orders tab** | Search (by order #/customer/phone/invoice), 11 status filter chips, 7 stat cards (New/Processing/Shipped/Out-For-Delivery/Delivered/Cancelled/Revenue), order table, order detail dialog |
+   126→| **Customers tab** | Search (by name/email/phone), risk filter chips (All/Green/Yellow/Red), customer table, customer detail dialog (orders + risk + notes), Set Risk dialog |
+   127→| **Invoices tab** | Search (by invoice #), invoice table, invoice detail dialog (customer + order + line items + total) |
+   128→| **Returns tab** | Search (by return #), 5 status filter chips, return table, return detail dialog (items + audit trail), Approve/Reject/Receive actions |
+   129→| **Refunds tab** | Search (by refund #), 5 status filter chips, refund table, refund detail dialog (linked invoice + audit trail), Approve/Reject/Issue actions |
+   130→| **API** | `GET/POST /api/orders`, `GET/PUT /api/orders/[id]`, `GET/POST /api/customers`, `GET/PUT /api/customers/[id]`, `GET/POST /api/invoices`, `GET /api/invoices/[id]`, `GET/POST /api/returns`, `POST /api/returns/[id]/approve|reject|receive`, `GET/POST /api/refunds`, `POST /api/refunds/[id]/approve|reject|issue`, `GET /api/ecommerce/stats` |
+   131→
+   132→### Import
+   133→
+   134→| Element | Details |
+   135→|---------|---------|
+   136→| **Purpose** | Import products from Excel files |
+   137→| **Modes** | Create New (default), Update Existing, Upsert (create + update) |
+   138→| **Match by** | Barcode (default), ND Number, Item Code |
+   139→| **Features** | Dropzone upload, column mapping table, preview rows with validation, skip-errors toggle, results screen with error details |
+   140→| **API** | `POST /api/import/preview`, `POST /api/import/excel` |
+   141→
+   142→### Settings
+   143→
+   144→| Element | Details |
+   145→|---------|---------|
+   146→| **Groups** | Catalog (Departments, Categories), Operations (Export Center, Recycle Bin), Administration (Users & Roles, Audit Log, System Monitor) |
+   147→| **Departments** | CRUD with slug, sort order, active toggle |
+   148→| **Categories** | CRUD with department assignment, slug, image, active toggle |
+   149→| **Export Center** | Export job history, download files, create new exports |
+   150→| **Recycle Bin** | Archived products with restore + delete-forever actions |
+   151→| **Users & Roles** | User CRUD with 6 roles (super-admin, admin, inventory-manager, content-manager, warehouse-staff, viewer) |
+   152→| **Audit Log** | Paginated activity log with user, action, entity, timestamps |
+   153→| **System Monitor** | Real-time health (DB latency, storage, uptime), catalog overview, inventory value (includes Valuation report) |
+   154→| **API** | `GET/POST /api/departments`, `GET/POST /api/categories`, `GET/POST /api/users`, `GET /api/activity-log`, `GET /api/health`, `GET /api/inventory/dashboard` |
+   155→
+   156→---
+   157→
+   158→## SECTION 3 — COMPLETE NAVIGATION
+   159→
+   160→### Sidebar (exactly 7 items, in this order)
+   161→
+   162→```
+   163→1. Dashboard      (LayoutDashboard icon)
+   164→2. Products       (Package icon, requires products.view)
+   165→3. Catalog Health (HeartPulse icon, requires products.view)
+   166→4. Inventory      (ClipboardList icon, requires inventory.view)
+   167→5. Ecommerce      (ShoppingCart icon, requires analytics.view)
+   168→6. Import         (Upload icon, requires imports.run)
+   169→7. Settings       (Settings icon, always visible)
+   170→```
+   171→
+   172→**REMOVED (must never reappear):** Suppliers, Purchase Orders, ERP modules, Warehouses tab, Brands tab.
+   173→
+   174→### Ecommerce tabs (exactly 5)
+   175→
+   176→```
+   177→1. Orders    (ShoppingCart icon)
+   178→2. Customers (Users icon)
+   179→3. Invoices  (FileText icon)
+   180→4. Returns   (RotateCcw icon)
+   181→5. Refunds   (DollarSign icon)
+   182→```
+   183→
+   184→### Inventory tabs (exactly 3)
+   185→
+   186→```
+   187→1. Stock Ledger       (ClipboardList icon)
+   188→2. Stock Movements    (TrendingUp icon)
+   189→3. Quick Stock Update (Warehouse icon)
+   190→```
+   191→
+   192→### Settings structure (3 groups, 7 sections)
+   193→
+   194→```
+   195→Catalog:
+   196→  - Departments
+   197→  - Categories
+   198→
+   199→Operations:
+   200→  - Export Center
+   201→  - Recycle Bin
+   202→
+   203→Administration:
+   204→  - Users & Roles
+   205→  - Audit Log
+   206→  - System Monitor (includes Valuation report)
+   207→```
+   208→
+   209→### Search scopes (9, via ⌘K global search)
+   210→
+   211→1. Products (by name)
+   212→2. Orders (by order number)
+   213→3. Customers (by name, email, phone)
+   214→4. Invoices (by invoice number)
+   215→5. Categories (by name)
+   216→6. Departments (by name)
+   217→7. Barcodes (product barcode field)
+   218→8. ND Numbers (product ndNumber field)
+   219→9. Item Codes (product itemCode field)
+   220→
+   221→### Routes (SPA — all client-side, single page.tsx)
+   222→
+   223→The app is a single-page application. All views are rendered client-side via Zustand store view switching. The only server-rendered routes are:
+   224→- `/` — Main app (redirects to `/login` if not authenticated)
+   225→- `/login` — Login page
+   226→
+   227→---
+   228→
+   229→## SECTION 4 — PRODUCT MANAGEMENT
+   230→
+   231→### Product Fields (complete list)
+   232→
+   233→| Field | Type | Required | Validation | Default |
+   234→|-------|------|----------|------------|---------|
+   235→| sr | Int? | No | Unique | null |
+   236→| productName | String | Yes | Non-empty | — |
+   237→| productOverview | String? | No | — | null |
+   238→| shortDescription | String? | No | — | null |
+   239→| exceedEnglishDescription | String? | No | — | null |
+   240→| exceedArabicDescription | String? | No | — | null |
+   241→| ndNumber | String? | No | — | null |
+   242→| barcode | String? | No | Unique | null |
+   243→| itemCode | String? | No | Unique | null |
+   244→| length/width/height/diameter/volume | Float? | No | — | null |
+   245→| madeIn | String? | No | — | null |
+   246→| pcs | Int? | No | — | null |
+   247→| price | Float? | No | — | null |
+   248→| shuwaikhShowroom | Int | No | ≥ 0 | 0 |
+   249→| shuwaikhBasement | Int | No | ≥ 0 | 0 |
+   250→| totalWarehouses | Int | No | = showroom + basement (read-only) | 0 |
+   251→| lowStockThreshold | Int | No | ≥ 0 | 10 |
+   252→| isVisible | Boolean | No | — | true |
+   253→| isDiscontinued | Boolean | No | — | false |
+   254→| primaryImageUrl | String? | No | — | null |
+   255→| departmentId | String? | No | FK → Department | null |
+   256→| categoryId | String? | No | FK → Category | null |
+   257→| brandId | String? | No | FK → Brand | null |
+   258→| status | String | No | draft/review/enriched/approved/published/archived | "draft" |
+   259→| slug | String? | No | — | null |
+   260→| metaTitle/metaDescription/keywords/canonicalUrl/ogTitle/ogDescription/ogImage | String? | No | — | null |
+   261→| isFeatured/isBestSeller/isNewArrival/isPromotional/isClearance/isRecommended | Boolean | No | — | false |
+   262→| colors | ProductColor[] | No | Multi-select | [] |
+   263→| materials | ProductMaterial[] | No | Multi-select | [] |
+   264→| features | ProductFeature[] | No | Sortable repeater | [] |
+   265→| specifications | ProductSpecification[] | No | Sortable repeater | [] |
+   266→| applications | ProductApplication[] | No | Sortable repeater | [] |
+   267→| additionalInfos | ProductAdditionalInfo[] | No | Multi-select | [] |
+   268→| images | ProductImage[] | No | Drag-reorderable | [] |
+   269→
+   270→### Validation Rules
+   271→
+   272→- `productName` — required, non-empty (400 if missing)
+   273→- `barcode` — must be unique (409 if duplicate)
+   274→- `itemCode` — must be unique (409 if duplicate)
+   275→- `departmentId` — required in Product Editor UI (not enforced at API level)
+   276→- `categoryId` — required in Product Editor UI
+   277→- Stock: `totalWarehouses = shuwaikhShowroom + shuwaikhBasement` (computed server-side)
+   278→
+   279→### Calculations
+   280→
+   281→- **Total Stock** = `shuwaikhShowroom + shuwaikhBasement` (read-only, computed on POST/PUT)
+   282→- **Stock Status**: `stock = 0 → Out of Stock`, `0 < stock ≤ threshold → Low Stock`, `stock > threshold → In Stock`
+   283→- **Completion Score**: Weighted sum of 12 fields (see Section 10)
+   284→
+   285→### Workflows
+   286→
+   287→1. **Create product**: POST /api/products → product created with child collections → appears in Products list
+   288→2. **Edit product**: PUT /api/products/[id] → full replace (all child tables deleted + recreated)
+   289→3. **Delete product**: DELETE /api/products/[id] → soft delete (status = 'archived') or hard delete
+   290→4. **Bulk delete**: POST /api/products/bulk → deletes multiple products
+   291→5. **Bulk stock**: POST /api/products/bulk-stock → adjusts stock by delta (not replacement)
+   292→6. **Export**: GET /api/export/excel → downloads .xlsx file
+   293→7. **Import**: POST /api/import/excel → Create/Update/Upsert with column mapping
+   294→
+   295→### Image Actions
+   296→
+   297→- **Upload**: Drag-drop or click → POST /api/upload/image → sharp compression (1200px JPEG q80 + 300×300 webp thumb) → saved to `public/uploads/products/`
+   298→- **Replace**: Click Replace button → file picker → upload new image → swaps imageUrl + thumbUrl, preserves isPrimary + sortOrder
+   299→- **Delete**: Click trash button → removes from array, reassigns primary if needed
+   300→- **Reorder**: Drag image tile → dnd-kit arrayMove → sortOrder updated
+   301→- **Set Primary**: Click star button → isPrimary set to true for that image, false for all others
+   302→
+   303→---
+   304→
+   305→## SECTION 5 — INVENTORY MANAGEMENT
+   306→
+   307→### Stock Model
+   308→
+   309→```
+   310→Product.shuwaikhShowroom  → stock at Shuwaikh Showroom (code: SHOWROOM)
+   311→Product.shuwaikhBasement  → stock at Shuwaikh Basement (code: BASEMENT)
+   312→Product.totalWarehouses   → READ-ONLY, always = showroom + basement
+   313→```
+   314→
+   315→VariantInventory mirrors Product columns:
+   316→```
+   317→VariantInventory(variantId, warehouseId=SHOWROOM) → quantity = Product.shuwaikhShowroom
+   318→VariantInventory(variantId, warehouseId=BASEMENT) → quantity = Product.shuwaikhBasement
+   319→```
+   320→
+   321→### Stock Formulas
+   322→
+   323→- **Total Stock** = `shuwaikhShowroom + shuwaikhBasement`
+   324→- **Order stock reservation**: On order creation, stock decremented from Showroom first, then Basement. Both Product columns AND VariantInventory updated. Stock-out ledger entry created.
+   325→- **Order cancellation**: Stock restored to Showroom. Stock-in ledger entry created.
+   326→- **Return receive**: Stock added to Showroom (for condition=new/opened only). Stock-in ledger entry created.
+   327→- **Quick Stock Update**: `POST /api/products/bulk-stock { updates: [{ id, adjustment }] }` where adjustment is a signed delta. Updates `shuwaikhShowroom` only.
+   328→- **Stock Movement**: `POST /api/inventory/adjust` with type (stock-in/adjustment/damage/return), quantityChanged (signed), reason (required), referenceNumber, notes. Updates VariantInventory + Product columns + creates ledger entry.
+   329→
+   330→### Quick Stock Update
+   331→
+   332→- **Mode**: Adjustment (delta), NOT replacement
+   333→- **Columns**: Current Stock (read-only), Stock Change (editable +/-), Resulting Stock (auto = Current + Change)
+   334→- **Validation**: Resulting stock must be ≥ 0
+   335→- **Search**: Debounced 300ms by name, ND, barcode, item code
+   336→- **Sort**: Recently Updated, Recently Created, Lowest Stock, Highest Stock, Name A-Z, Name Z-A
+   337→- **Filter**: All, In Stock, Low Stock, Out of Stock, Visible, Hidden
+   338→- **Scroll**: `max-h-[55vh]` with sticky header
+   339→- **Sticky footer**: Dirty count badge, Reset All + "Save All Stock Changes (N)" buttons
+   340→
+   341→### Low Stock Logic
+   342→
+   343→- Per-product `lowStockThreshold` (default: 10)
+   344→- Stock status: `stock > threshold → In Stock`, `0 < stock ≤ threshold → Low Stock`, `stock = 0 → Out of Stock`
+   345→- Dashboard "Low Stock (≤10)" KPI uses hardcoded ≤10 (separate from per-product threshold)
+   346→- Inventory dashboard uses per-product threshold for lowStockCount
+   347→- Product Editor shows warning banner when stock ≤ threshold
+   348→
+   349→### Out of Stock Logic
+   350→
+   351→- `totalWarehouses = 0` → Out of Stock
+   352→- Product still appears on public API with `stock: 0` (website should show "unavailable")
+   353→- Product still appears in PIM Products list
+   354→
+   355→### Visibility Logic
+   356→
+   357→- `isVisible = true` → Product appears on public API (if also published + completion ≥ 80%)
+   358→- `isVisible = false` → Product hidden from public API, still visible in PIM
+   359→- `isDiscontinued = true` → Product hidden from public API, kept in PIM for reference
+   360→
+   361→### Inventory APIs
+   362→
+   363→| API | Method | Purpose |
+   364→|-----|--------|---------|
+   365→| `/api/inventory/dashboard` | GET | Inventory KPIs (totalValue, totalUnits, byWarehouse, lowStockCount, outOfStockCount, topStocked, recentTransactions) |
+   366→| `/api/inventory/transactions` | GET | Paginated ledger with type/warehouse/productId filters |
+   367→| `/api/inventory/adjust` | POST | Record stock movement (stock-in/adjustment/damage/return) |
+   368→| `/api/products/bulk-stock` | POST | Bulk stock adjustment (delta mode) |
+   369→| `/api/products/[id]/stock` | PUT | Update single product stock |
+   370→
+   371→---
+   372→
+   373→## SECTION 6 — ECOMMERCE MANAGEMENT
+   374→
+   375→### Orders
+   376→
+   377→**Database fields**: id, orderNumber (unique, auto ORD-YYYYMMDD-XXXX), customerId (required), status (pending/confirmed/processing/packed/shipped/out-for-delivery/delivered/cancelled), paymentStatus (unpaid/paid/partially-paid/refunded), paymentMethod, subtotal, tax, shipping, discount, grandTotal, notes, riskOverrideBy/Reason/At, orderDate, expectedDate, shippedDate, deliveredDate
+   378→
+   379→**Status flow**: `pending → confirmed → processing → packed → shipped → out-for-delivery → delivered` (or `cancelled` at any point)
+   380→
+   381→**Business rules**:
+   382→- Order creation decrements stock + creates stock-out ledger entry
+   383→- Order cancellation restores stock + creates stock-in ledger entry + voids invoices + decrements customer totals
+   384→- Status transitions auto-stamp shippedDate/deliveredDate
+   385→- Red-risk customers blocked without riskOverrideReason (422)
+   386→- Yellow-risk customers allowed, override auto-logged
+   387→
+   388→**API routes**: `GET/POST /api/orders`, `GET/PUT/DELETE /api/orders/[id]`
+   389→
+   390→### Customers
+   391→
+   392→**Database fields**: id, firstName, lastName, email (unique), phone, normalizedPhone, address, city, country, totalOrders, totalSpend, riskLevel (green/yellow/red), riskReason, riskEvidence, riskNotes, riskFlaggedBy, riskFlaggedAt, notes, createdAt, updatedAt
+   393→
+   394→**Business rules**:
+   395→- totalOrders/totalSpend auto-incremented on order creation, decremented on cancellation
+   396→- Phone normalized via `normalizePhone()` (strip non-digits, drop 00, drop Kuwait 965 prefix)
+   397→- Risk change auto-stamps riskFlaggedBy (current user email) + riskFlaggedAt
+   398→- Cannot delete customer with existing orders (409)
+   399→
+   400→**API routes**: `GET/POST /api/customers`, `GET/PUT/DELETE /api/customers/[id]`
+   401→
+   402→### Invoices
+   403→
+   404→**Database fields**: id, invoiceNumber (unique, auto INV-YYYYMMDD-XXXX-NNN), orderId (required), amount, status (issued/paid/void/refunded), issuedDate, dueDate, paidDate
+   405→
+   406→**Business rules**:
+   407→- Invoice created only for shipped/delivered orders
+   408→- Amount = order grandTotal (never client-specified)
+   409→- Invoice status → 'refunded' when refund is issued
+   410→- Invoice status → 'void' when order is cancelled
+   411→
+   412→**API routes**: `GET/POST /api/invoices`, `GET /api/invoices/[id]`
+   413→
+   414→### Returns
+   415→
+   416→**Database fields**: id, returnNumber (unique, auto RET-YYYYMMDD-XXXX), orderId (required), customerId (required), status (requested/approved/rejected/received/restocked), reason (required), notes, requestedBy/At, approvedBy/At, receivedBy/At, restockedBy/At, rejectedBy/At, rejectionReason
+   417→
+   418→**ReturnItem fields**: id, returnId, orderItemId?, productId?, productName, quantity, condition (new/opened/damaged/defective), restocked (boolean)
+   419→
+   420→**Status flow**: `requested → approved → received → restocked` (or `rejected`)
+   421→
+   422→**Business rules**:
+   423→- Return quantity cannot exceed original order item quantity (validated by both orderItemId AND productId)
+   424→- Double-receive rejected (409)
+   425→- Cannot receive return that isn't 'approved' (409)
+   426→- Receiving auto-restocks items with condition new/opened (stock-in ledger entry, VariantInventory + Product updated)
+   427→- Damaged/defective items NOT restocked (write-off)
+   428→- Full audit trail: requestedBy/At, approvedBy/At, receivedBy/At
+   429→
+   430→**API routes**: `GET/POST /api/returns`, `GET/PUT /api/returns/[id]`, `POST /api/returns/[id]/approve`, `POST /api/returns/[id]/reject`, `POST /api/returns/[id]/receive`
+   431→
+   432→### Refunds
+   433→
+   434→**Database fields**: id, refundNumber (unique, auto REF-YYYYMMDD-XXXX), orderId (required), invoiceId (optional, SetNull), customerId (required), amount, status (pending/approved/rejected/refunded), reason (required), method (bank_transfer/cash/store_credit/knet_reversal), notes, requestedBy/At, approvedBy/At, rejectedBy/At, rejectionReason, refundedBy/At
+   435→
+   436→**Status flow**: `pending → approved → refunded` (or `rejected`)
+   437→
+   438→**Business rules**:
+   439→- Refund amount cannot exceed order total (422)
+   440→- Double-approve rejected (409)
+   441→- Cannot issue refund that isn't 'approved' (409)
+   442→- Issuing refund: sets invoice status → 'refunded', order paymentStatus → 'refunded', stamps refundedBy/At, saves method
+   443→- Refund does NOT change stock (only returns change stock)
+   444→- Full audit trail: requestedBy/At, approvedBy/At, refundedBy/At
+   445→
+   446→**API routes**: `GET/POST /api/refunds`, `GET /api/refunds/[id]`, `POST /api/refunds/[id]/approve`, `POST /api/refunds/[id]/reject`, `POST /api/refunds/[id]/issue`
+   447→
+   448→### Customer Risk System
+   449→
+   450→| Level | Color | Behavior |
+   451→|-------|-------|----------|
+   452→| Green | Emerald | No restrictions |
+   453→| Yellow | Amber | Order allowed, override auto-logged (riskOverrideBy/Reason/At) |
+   454→| Red | Rose | Order blocked without riskOverrideReason (422) |
+   455→
+   456→**Risk fields**: riskLevel, riskReason, riskEvidence, riskNotes, riskFlaggedBy (auto), riskFlaggedAt (auto)
+   457→
+   458→**Customer notes**: Separate from riskNotes — general operational notes ("COD refused twice", "VIP customer")
+   459→
+   460→**Order banners**: Red → rose alert "High Risk Customer. Verify customer before dispatching goods." Yellow → amber alert "Customer has previous order issues."
+   461→
+   462→**Risk filters**: All / Green (Normal) / Yellow (Warning) / Red (High Risk) chips on Customers tab
+   463→
+   464→---
+   465→
+   466→## SECTION 7 — DATABASE BLUEPRINT
+   467→
+   468→### Used Tables (active in the application)
+   469→
+   470→| Table | Purpose | Key Fields | Relationships |
+   471→|-------|---------|------------|---------------|
+   472→| **Product** | Master product record | productName, price, shuwaikhShowroom, shuwaikhBasement, totalWarehouses, lowStockThreshold, isVisible, isDiscontinued, status, slug, SEO fields | → Department (SetNull), → Category (SetNull), → Brand (SetNull), ← ProductFeature/Specification/Application/Color/Material/AdditionalInfo/Image/Variant (cascade), ← InventoryTransaction (SetNull), ← OrderItem (SetNull) |
+   473→| **Department** | Top-level catalog grouping | name, slug, isActive, sortOrder | → Category[] (cascade), → Product[] (SetNull) |
+   474→| **Category** | Sub-grouping within department | name, slug, departmentId, isActive | → Department (cascade), → Product[] (SetNull) |
+   475→| **Brand** | Product brand | name, slug, logoUrl, country, isActive | → Product[] (SetNull) |
+   476→| **ProductFeature** | Feature list item | productId, feature, sortOrder | → Product (cascade) |
+   477→| **ProductSpecification** | Spec list item | productId, specification, sortOrder | → Product (cascade) |
+   478→| **ProductApplication** | Application list item | productId, application, sortOrder | → Product (cascade) |
+   479→| **ProductColor** | Color tag | productId, color | → Product (cascade) |
+   480→| **ProductMaterial** | Material tag | productId, material | → Product (cascade) |
+   481→| **ProductAdditionalInfo** | Additional info tag | productId, info | → Product (cascade) |
+   482→| **ProductImage** | Product image | productId, imageUrl, thumbUrl, isPrimary, sortOrder | → Product (cascade) |
+   483→| **ProductVariant** | Product variant | productId, name, sku, barcode, price, isActive | → Product (cascade), → VariantImage[] (cascade), → VariantInventory[] (cascade) |
+   484→| **VariantInventory** | Stock-on-hand per variant per warehouse | variantId, warehouseId, quantity | → ProductVariant (cascade), → Warehouse (cascade), @@unique([variantId, warehouseId]) |
+   485→| **Warehouse** | Stock location | name, code (unique), isActive | → VariantInventory[] (cascade), → InventoryTransaction[] (SetNull) |
+   486→| **InventoryTransaction** | Immutable ledger entry | productId?, variantId?, warehouseId?, type, quantityBefore, quantityChanged, quantityAfter, reason, referenceNumber, notes, user | → Product (SetNull), → ProductVariant (SetNull), → Warehouse (SetNull) |
+   487→| **Customer** | Customer record | firstName, lastName, email (unique), phone, normalizedPhone, totalOrders, totalSpend, riskLevel, riskReason, riskEvidence, riskNotes, riskFlaggedBy, riskFlaggedAt, notes | → Order[] (cascade), → Return[] (cascade), → Refund[] (cascade) |
+   488→| **Order** | Sales order | orderNumber (unique), customerId, status, paymentStatus, subtotal, tax, shipping, discount, grandTotal, riskOverrideBy/Reason/At, orderDate, shippedDate, deliveredDate | → Customer (cascade), → OrderItem[] (cascade), → Invoice[] (cascade), → Return[] (cascade), → Refund[] (cascade) |
+   489→| **OrderItem** | Order line item | orderId, productId?, productName, quantity, unitPrice, lineTotal | → Order (cascade), → Product (SetNull) |
+   490→| **Invoice** | Invoice record | invoiceNumber (unique), orderId, amount, status, issuedDate, dueDate, paidDate | → Order (cascade), → Refund[] (SetNull) |
+   491→| **Return** | Return request | returnNumber (unique), orderId, customerId, status, reason, notes, requestedBy/At, approvedBy/At, receivedBy/At, rejectedBy/At, rejectionReason | → Order (cascade), → Customer (cascade), → ReturnItem[] (cascade) |
+   492→| **ReturnItem** | Return line item | returnId, orderItemId?, productId?, productName, quantity, condition, restocked | → Return (cascade), → Product (SetNull) |
+   493→| **Refund** | Refund record | refundNumber (unique), orderId, invoiceId?, customerId, amount, status, reason, method, notes, requestedBy/At, approvedBy/At, rejectedBy/At, rejectionReason, refundedBy/At | → Order (cascade), → Invoice (SetNull), → Customer (cascade) |
+   494→| **User** | System user | firstName, lastName, email (unique), phone, passwordHash, role, isActive, lastLoginAt | → ActivityLog[] (SetNull), → Notification[] (SetNull) |
+   495→| **ActivityLog** | Audit trail | userId?, userEmail?, action, entity, entityId?, oldValue?, newValue?, ipAddress?, userAgent? | → User (SetNull) |
+   496→| **ImportLog** | Import history | fileName, totalRows, imported, skipped, errors, status, mode, matchBy, updated | — |
+   497→| **ExportJob** | Export history | mode, fileName, fileSize, totalProducts, processed, status, error, params | — |
+   498→
+   499→### Hidden ERP Tables (exist in schema but NOT used in UI)
+   500→
+   501→| Table | Status | Notes |
+   502→|-------|--------|-------|
+   503→| Supplier | Schema exists, no UI | Dead code removed (suppliers-view.tsx deleted) |
+   504→| PurchaseOrder | Schema exists, no UI | Dead code removed (purchase-orders-view.tsx deleted) |
+   505→| PurchaseOrderItem | Schema exists, no UI | — |
+   506→| StockTransfer | Schema exists, no UI | Dead TransfersTab code removed from inventory-view.tsx |
+   507→| StockTransferItem | Schema exists, no UI | — |
+   508→| ReorderLevel | Schema exists, no UI | — |
+   509→| AttributeGroup | Schema exists, no UI | Future feature |
+   510→| Attribute | Schema exists, no UI | Future feature |
+   511→| ProductAttributeValue | Schema exists, no UI | Future feature |
+   512→| ProductRelationship | Schema exists, no UI | Future feature |
+   513→| MediaAsset | Schema exists, no UI | Future feature |
+   514→| VariantImage | Schema exists, used by variant system | — |
+   515→| Notification | Schema exists, no UI | Future feature |
+   516→
+   517→### Cascade Rules Summary
+   518→
+   519→| Parent → Child | On Delete |
+   520→|----------------|-----------|
+   521→| Department → Category | Cascade |
+   522→| Department → Product | SetNull (departmentId) |
+   523→| Category → Product | SetNull (categoryId) |
+   524→| Brand → Product | SetNull (brandId) |
+   525→| Product → ProductFeature/Specification/Application/Color/Material/AdditionalInfo/Image | Cascade |
+   526→| Product → ProductVariant | Cascade |
+   527→| ProductVariant → VariantImage/VariantInventory | Cascade |
+   528→| Product → InventoryTransaction | SetNull (productId) |
+   529→| Warehouse → VariantInventory | Cascade |
+   530→| Warehouse → InventoryTransaction | SetNull (warehouseId) |
+   531→| Customer → Order | Cascade |
+   532→| Order → OrderItem | Cascade |
+   533→| Order → Invoice | Cascade |
+   534→| Order → Return | Cascade |
+   535→| Order → Refund | Cascade |
+   536→| Invoice → Refund | SetNull (invoiceId) |
+   537→| Return → ReturnItem | Cascade |
+   538→| User → ActivityLog | SetNull (userId) |
+   539→| User → Notification | SetNull (userId) |
+   540→
+   541→---
+   542→
+   543→## SECTION 8 — API BLUEPRINT
+   544→
+   545→### Authentication
+   546→
+   547→All routes except `/api/public/*`, `/api/health`, and `/api/auth/*` require a `pim-session` cookie. Unauthenticated requests return 401.
+   548→
+   549→### Product APIs
+   550→
+   551→| Route | Method | Purpose | Request | Response | Validation |
+   552→|-------|--------|---------|---------|----------|------------|
+   553→| `/api/products` | GET | List products with filters | Query: search, page, pageSize, sortBy, sortDir, minPrice, maxPrice, inStockOnly, outOfStockOnly, departmentId, categoryId, status, reviewFilter, colors, materials, countries, visibility, stockStatus, ids | `{ data: Product[], total, page, pageSize }` | Auth required |
+   554→| `/api/products` | POST | Create product | Body: ProductInput (productName required, barcode/itemCode unique) | Product with relations (201) | Auth + uniqueness check |
+   555→| `/api/products/[id]` | GET | Product detail | — | Product with all relations | Auth required |
+   556→| `/api/products/[id]` | PUT | Update product (full replace) | Body: ProductInput | Updated product | Auth + uniqueness check |
+   557→| `/api/products/[id]` | DELETE | Delete product | — | `{ success: true }` | Auth required |
+   558→| `/api/products/bulk` | POST | Bulk delete | `{ ids: string[] }` | `{ deleted: number }` | Auth required |
+   559→| `/api/products/bulk-stock` | POST | Bulk stock adjustment | `{ updates: [{ id, adjustment }] }` | `{ updated: number }` | Auth + stock ≥ 0 check |
+   560→| `/api/products/[id]/stock` | PUT | Update single stock | `{ showroom, basement }` | Updated product | Auth required |
+   561→| `/api/products/stats` | GET | Dashboard KPIs | — | `{ totalProducts, totalStock, showroomStock, basementStock, lowStock, withImages, missingContent, departments[] }` | Auth required |
+   562→| `/api/products/counts` | GET | Stock status counts | Same filters as list (minus stockStatus/visibility) | `{ total, inStock, lowStock, outOfStock, visible, hidden }` | Auth required |
+   563→| `/api/products/facets` | GET | Color/Material/Country facets | Same filters (minus the facet's own selection) | `{ colors[], materials[], countries[] }` | Auth required |
+   564→| `/api/products/review-stats` | GET | Review queue stats | — | `{ total, approved, published, averageScore, missingImages }` | Auth required |
+   565→
+   566→### Order APIs
+   567→
+   568→| Route | Method | Purpose | Validation |
+   569→|-------|--------|---------|------------|
+   570→| `/api/orders` | GET | List orders (paginated, filterable by status, search by orderNumber) | Auth |
+   571→| `/api/orders` | POST | Create order (auto-generates order number, decrements stock, creates ledger entries, increments customer totals, logs activity) | Auth + customerId required + items required + stock validation + risk override check |
+   572→| `/api/orders/[id]` | GET | Order detail with customer + items + invoices | Auth |
+   573→| `/api/orders/[id]` | PUT | Update order status (auto-stamps shipped/delivered dates, restocks on cancel, voids invoices on cancel) | Auth |
+   574→| `/api/orders/[id]` | DELETE | Delete order (only pending/cancelled) | Auth |
+   575→
+   576→### Customer APIs
+   577→
+   578→| Route | Method | Purpose | Validation |
+   579→|-------|--------|---------|------------|
+   580→| `/api/customers` | GET | List customers (paginated, searchable by name/email/phone) | Auth |
+   581→| `/api/customers` | POST | Create customer (validates email format, normalizes phone) | Auth + email unique + email format |
+   582→| `/api/customers/[id]` | GET | Customer detail with orders | Auth |
+   583→| `/api/customers/[id]` | PUT | Update customer (auto-stamps risk fields on risk level change, re-normalizes phone on change) | Auth |
+   584→| `/api/customers/[id]` | DELETE | Delete customer (blocks if has orders) | Auth + no orders check |
+   585→
+   586→### Invoice APIs
+   587→
+   588→| Route | Method | Purpose | Validation |
+   589→|-------|--------|---------|------------|
+   590→| `/api/invoices` | GET | List invoices (paginated, searchable by invoiceNumber) | Auth |
+   591→| `/api/invoices` | POST | Create invoice (orderId required, order must have customer + items, order must be shipped/delivered, amount = order grandTotal) | Auth + order validation |
+   592→| `/api/invoices/[id]` | GET | Invoice detail with order + customer + items | Auth |
+   593→
+   594→### Return APIs
+   595→
+   596→| Route | Method | Purpose | Validation |
+   597→|-------|--------|---------|------------|
+   598→| `/api/returns` | GET | List returns (paginated, filterable by status/orderId/customerId) | Auth |
+   599→| `/api/returns` | POST | Create return (order must be delivered, items required, qty must not exceed ordered qty) | Auth + order delivered + qty validation (by orderItemId AND productId) |
+   600→| `/api/returns/[id]` | GET | Return detail with items + audit trail | Auth |
+   601→| `/api/returns/[id]` | PUT | Update return | Auth |
+   602→| `/api/returns/[id]/approve` | POST | Approve return (must be 'requested') | Auth + status check |
+   603→| `/api/returns/[id]/reject` | POST | Reject return (must be 'requested', rejectionReason required) | Auth + status check |
+   604→| `/api/returns/[id]/receive` | POST | Receive return (must be 'approved', auto-restocks new/opened items, creates stock-in ledger) | Auth + status check |
+   605→
+   606→### Refund APIs
+   607→
+   608→| Route | Method | Purpose | Validation |
+   609→|-------|--------|---------|------------|
+   610→| `/api/refunds` | GET | List refunds (paginated, filterable by status) | Auth |
+   611→| `/api/refunds` | POST | Create refund (orderId required, amount must not exceed order total) | Auth + amount validation |
+   612→| `/api/refunds/[id]` | GET | Refund detail with audit trail | Auth |
+   613→| `/api/refunds/[id]/approve` | POST | Approve refund (must be 'pending') | Auth + status check |
+   614→| `/api/refunds/[id]/reject` | POST | Reject refund (must be 'pending', rejectionReason required) | Auth + status check |
+   615→| `/api/refunds/[id]/issue` | POST | Issue refund (must be 'approved', saves method, sets invoice→refunded, order→refunded) | Auth + status check |
+   616→
+   617→### Public APIs (no auth)
+   618→
+   619→| Route | Method | Purpose | Filter |
+   620→|-------|--------|---------|--------|
+   621→| `/api/public/products` | GET | Product feed for website | isVisible=true, isDiscontinued=false, status in [approved,published], completion ≥ 80% |
+   622→| `/api/public/products/[slug]` | GET | Product detail by slug | Same filter |
+   623→| `/api/public/products/related` | GET | Related products | Same filter |
+   624→| `/api/public/departments` | GET | Department list | isActive=true |
+   625→| `/api/public/categories` | GET | Category list | isActive=true |
+   626→| `/api/public/brands` | GET | Brand list | isActive=true |
+   627→| `/api/public/filters` | GET | Filter facets for website | — |
+   628→
+   629→### Other APIs
+   630→
+   631→| Route | Method | Purpose |
+   632→|-------|--------|---------|
+   633→| `/api/health` | GET | System health (no auth) |
+   634→| `/api/auth/login` | POST/DELETE | Login (sets cookie) / Logout (clears cookie) |
+   635→| `/api/auth/me` | GET | Current user info |
+   636→| `/api/auth/change-password` | POST | Change password |
+   637→| `/api/search` | GET | Universal search (9 scopes) |
+   638→| `/api/ecommerce/stats` | GET | Ecommerce dashboard KPIs |
+   639→| `/api/inventory/dashboard` | GET | Inventory dashboard data |
+   640→| `/api/inventory/transactions` | GET | Stock ledger (paginated) |
+   641→| `/api/inventory/adjust` | POST | Record stock movement |
+   642→| `/api/inventory/transfers` | GET/POST | Stock transfers (legacy, API only) |
+   643→| `/api/departments` | GET/POST | Department CRUD |
+   644→| `/api/departments/[id]` | GET/PUT/DELETE | Department CRUD |
+   645→| `/api/departments/[id]/stats` | GET | Department stats |
+   646→| `/api/categories` | GET/POST | Category CRUD |
+   647→| `/api/categories/[id]` | GET/PUT/DELETE | Category CRUD |
+   648→| `/api/brands` | GET/POST | Brand CRUD |
+   649→| `/api/brands/[id]` | GET/PUT/DELETE | Brand CRUD |
+   650→| `/api/warehouses` | GET/POST | Warehouse list (no CRUD UI) |
+   651→| `/api/warehouses/[id]` | GET/PUT/DELETE | Warehouse CRUD (no UI) |
+   652→| `/api/upload/image` | POST | Upload + compress images (sharp) |
+   653→| `/api/import/preview` | POST | Preview Excel import |
+   654→| `/api/import/excel` | POST | Run Excel import (Create/Update/Upsert) |
+   655→| `/api/export/excel` | GET | Export products to Excel |
+   656→| `/api/exports/*` | Various | Export job management (standard/catalog/full-catalog/advanced/preview/download) |
+   657→| `/api/activity-log` | GET | Activity log (paginated) |
+   658→| `/api/users` | GET/POST | User CRUD |
+   659→| `/api/users/[id]` | PUT/DELETE | User CRUD |
+   660→| `/api/suppliers/*` | Various | Supplier CRUD (hidden, no UI) |
+   661→| `/api/purchase-orders/*` | Various | PO CRUD (hidden, no UI) |
+   662→
+   663→---
+   664→
+   665→## SECTION 9 — UI BLUEPRINT
+   666→
+   667→### Layout System
+   668→
+   669→```
+   670→<html overflow:hidden height:100%>
+   671→  <body overflow:hidden height:100%>
+   672→    <div flex h-screen flex-col overflow-hidden>  ← root wrapper
+   673→      <div flex flex-1 overflow-hidden>           ← sidebar + content
+   674→        <Sidebar />                                ← fixed/sticky, own scroll
+   675→        <div flex flex-1 flex-col overflow-hidden> ← content column
+   676→          <Topbar />                               ← sticky top
+   677→          <main relative flex-1 overflow-y-auto>   ← ONLY scroll container
+   678→            {view content}
+   679→          </main>
+   680→        </div>
+   681→      </div>
+   682→      <footer mt-auto />                           ← sticks to bottom
+   683→    </div>
+   684→```
+   685→
+   686→### Sidebar
+   687→
+   688→- Fixed on desktop (w-64), off-canvas on mobile
+   689→- 7 nav items + "New Product" button (permission-gated)
+   690→- User card at bottom with initials avatar + logout
+   691→- Independent scroll (`overflow-y-auto` on `<nav>`)
+   692→
+   693→### Topbar
+   694→
+   695→- Sticky top (z-20, bg-background/95 backdrop-blur)
+   696→- Back/Dashboard button, title + subtitle, Search button (⌘K), role badge
+   697→- Hamburger menu on mobile
+   698→
+   699→### Search
+   700→
+   701→- Global search dialog (⌘K / Ctrl+K)
+   702→- 200ms debounce + AbortController
+   703→- 9 scope chips with type-aware filtering
+   704→- Results with thumbnail/icon, title, subtitle, type badge, keyboard navigation
+   705→
+   706→### Dialogs
+   707→
+   708→- All dialogs use `max-h-[90vh] overflow-y-auto` to prevent scroll issues
+   709→- Order detail: customer info, risk banners, line items table, totals, status dropdown
+   710→- Invoice detail: customer, order, line items, total
+   711→- Return detail: items table, audit trail, action buttons
+   712→- Refund detail: linked invoice, audit trail, action buttons
+   713→- Customer detail: orders table, risk details, customer notes
+   714→
+   715→### Tables
+   716→
+   717→- shadcn/ui Table with `overflow-x-auto` on wrapper
+   718→- Sticky headers where applicable (`sticky top-0 z-10 bg-card`)
+   719→- Row hover effects
+   720→- Responsive: horizontal scroll on narrow viewports
+   721→
+   722→### Cards
+   723→
+   724→- shadcn/ui Card with consistent padding (`p-4` or `p-6`)
+   725→- Card with CardHeader (title + description) + CardContent
+   726→
+   727→### Forms
+   728→
+   729→- react-hook-form for Product Editor
+   730→- Controller for Select/Switch components
+   731→- Validation: required fields, uniqueness (barcode/itemCode), email format
+   732→
+   733→### Responsive Behavior
+   734→
+   735→- Mobile-first design with `sm:`, `md:`, `lg:`, `xl:` breakpoints
+   736→- Sidebar: off-canvas on mobile (hamburger menu), fixed on desktop
+   737→- Grid: 2 cols on mobile, scaling up to 4-7 on desktop
+   738→- Tables: horizontal scroll on mobile
+   739→- KPI cards: 2 cols on mobile, up to 7 on desktop (with container queries for currency)
+   740→
+   741→### Scroll Behavior
+   742→
+   743→- **html/body**: `overflow: hidden; height: 100%` — browser never scrolls
+   744→- **main**: `position: relative; overflow-y: auto` — single scroll container
+   745→- **Sidebar nav**: `overflow-y-auto` — independent scroll
+   746→- **Tables in dialogs**: `max-h-[90vh] overflow-y-auto` on dialog content
+   747→- **Quick Stock Update table**: `max-h-[55vh] overflow-auto` with sticky header
+   748→
+   749→### Sticky Elements
+   750→
+   751→- Topbar: `sticky top-0 z-20`
+   752→- Quick Stock Update footer: `sticky bottom-0`
+   753→- Product Editor save bar: `sticky bottom-0`
+   754→- Table headers: `sticky top-0 z-10`
+   755→- **Inventory panels**: NOT sticky (explicitly removed — was a bug)
+   756→
+   757→---
+   758→
+   759→## SECTION 10 — CRITICAL CALCULATIONS
+   760→
+   761→### Total Stock
+   762→
+   763→```
+   764→Product.totalWarehouses = Product.shuwaikhShowroom + Product.shuwaikhBasement
+   765→```
+   766→- Computed on POST (create) and PUT (update)
+   767→- Read-only in UI (disabled input with `bg-muted/50 cursor-not-allowed`)
+   768→- Never stored independently — always the sum
+   769→
+   770→### Order Totals
+   771→
+   772→```
+   773→lineTotal = quantity × unitPrice
+   774→subtotal = SUM(lineTotal for all items)
+   775→grandTotal = subtotal + tax + shipping - discount
+   776→```
+   777→- Computed on POST /api/orders
+   778→- Recomputed on PUT /api/orders/[id] if tax/shipping/discount changes
+   779→- Validated: `Math.abs(computed - stored) < 0.01`
+   780→
+   781→### Invoice Totals
+   782→
+   783→```
+   784→invoice.amount = order.grandTotal
+   785→```
+   786→- Set on POST /api/invoices (never client-specified)
+   787→- Validated: `Math.abs(invoice.amount - order.grandTotal) < 0.01`
+   788→
+   789→### Refund Totals
+   790→
+   791→```
+   792→refund.amount ≤ order.grandTotal
+   793→```
+   794→- Validated on POST /api/refunds (422 if exceeds)
+   795→- Refund does NOT change stock
+   796→
+   797→### Risk Logic
+   798→
+   799→```
+   800→if customer.riskLevel == 'red':
+   801→    if NOT riskOverrideReason:
+   802→        return 422 (blocked)
+   803→    else:
+   804→        log riskOverrideBy, riskOverrideReason, riskOverrideAt
+   805→elif customer.riskLevel == 'yellow':
+   806→    log riskOverrideBy, riskOverrideReason (or auto-message), riskOverrideAt
+   807→    (order proceeds)
+   808→```
+   809→
+   810→### Completion Score
+   811→
+   812→Weighted sum of 12 fields (weights sum to 100):
+   813→
+   814→| Field | Weight | Check |
+   815→|-------|--------|-------|
+   816→| Product Name | 10 | Non-empty |
+   817→| Primary Image | 15 | Has primaryImageUrl or image with isPrimary |
+   818→| Department | 5 | Has departmentId |
+   819→| Category | 5 | Has categoryId |
+   820→| Overview | 10 | Non-empty |
+   821→| Short Description | 10 | Non-empty |
+   822→| Features | 10 | At least 1 feature |
+   823→| Specifications | 10 | At least 1 specification |
+   824→| Applications | 10 | At least 1 application |
+   825→| Arabic Description | 10 | Non-empty |
+   826→| Price | 5 | Not null |
+   827→| Inventory | 10 | totalWarehouses > 0 OR showroom > 0 OR basement > 0 |
+   828→
+   829→**Publishable**: `score >= 80 AND status IN ['approved', 'published'] AND isVisible = true AND isDiscontinued = false`
+   830→
+   831→### Public Website Eligibility
+   832→
+   833→```
+   834→WHERE isVisible = true
+   835→  AND isDiscontinued = false
+   836→  AND status IN ('approved', 'published')
+   837→  AND completion_score >= 80
+   838→```
+   839→
+   840→### Customer Totals
+   841→
+   842→```
+   843→customer.totalOrders = COUNT(orders WHERE status != 'cancelled')
+   844→customer.totalSpend = SUM(orders.grandTotal WHERE status != 'cancelled')
+   845→```
+   846→- Auto-incremented on order creation
+   847→- Auto-decremented on order cancellation
+   848→- Can drift if orders are deleted directly from DB (use `scripts/data-integrity.ts` to verify)
+   849→
+   850→---
+   851→
+   852→## SECTION 11 — BUG HISTORY
+   853→
+   854→### 1. Customer Names Blank in Orders Table
+   855→
+   856→| Field | Details |
+   857→|-------|---------|
+   858→| **Problem** | Orders table showed blank customer names |
+   859→| **Root cause** | UI code read `o.customerName` (flat field) but API returns nested `customer: { firstName, lastName }` |
+   860→| **Files modified** | `src/components/pim/ecommerce-view.tsx` |
+   861→| **Fix** | Updated Order interface to include nested `customer` object. Changed rendering to use `customerDisplayName(o)` helper which falls back to `customer.firstName + lastName` |
+   862→
+   863→### 2. Order Totals Blank (showed "—")
+   864→
+   865→| Field | Details |
+   866→|-------|---------|
+   867→| **Problem** | Orders table showed "—" instead of the order total |
+   868→| **Root cause** | UI code read `o.total` but API returns `grandTotal` |
+   869→| **Files modified** | `src/components/pim/ecommerce-view.tsx` |
+   870→| **Fix** | Changed all `o.total` / `order.total` references to `o.grandTotal ?? o.total` |
+   871→
+   872→### 3. Invoice Mapping (Customer/Order blank)
+   873→
+   874→| Field | Details |
+   875→|-------|---------|
+   876→| **Problem** | Invoice table showed blank customer name, blank order number, no line items |
+   877→| **Root cause** | Invoice API serializer didn't expose flat `customerName` / `orderNumber` / `items` fields |
+   878→| **Files modified** | `src/app/api/invoices/route.ts`, `src/app/api/invoices/[id]/route.ts` |
+   879→| **Fix** | Updated `serialize()` to add flat `customerId`, `customerName`, `orderNumber`, `invoiceDate`, `items` fields |
+   880→
+   881→### 4. Stock Mismatch (showroom + basement ≠ total)
+   882→
+   883→| Field | Details |
+   884→|-------|---------|
+   885→| **Problem** | Some products had `totalWarehouses` not equal to `showroom + basement` |
+   886→| **Root cause** | Test scripts modified stock via DB without updating all 3 columns consistently |
+   887→| **Files modified** | Database records (manual fix) + `scripts/data-integrity.ts` created to catch future mismatches |
+   888→| **Fix** | Recomputed `totalWarehouses = shuwaikhShowroom + shuwaikhBasement` for all products |
+   889→
+   890→### 5. Double Scrolling (browser + main both scroll)
+   891→
+   892→| Field | Details |
+   893→|-------|---------|
+   894→| **Problem** | After scrolling to bottom of workspace content, browser continued scrolling into white space |
+   895→| **Root cause** | Radix UI hidden `<input>` elements (Checkbox/Switch) had `position: absolute` with no positioned ancestor, causing them to use `<html>` as containing block and extend `document.documentElement.scrollHeight` |
+   896→| **Files modified** | `src/app/page.tsx` (added `relative` to `<main>`), `src/app/globals.css` (added `html, body { overflow: hidden; height: 100% }`) |
+   897→| **Fix** | `position: relative` on `<main>` contains abs-positioned descendants. `overflow: hidden` on html/body prevents browser scroll |
+   898→
+   899→### 6. KPI Overflow (currency values extending outside cards)
+   900→
+   901→| Field | Details |
+   902→|-------|---------|
+   903→| **Problem** | KWD currency values overflowed KPI cards on narrow viewports |
+   904→| **Root cause** | Inventory StatCard used `truncate` class (clipped values). Ecommerce StatCard rendered currency as single `text-xl` string |
+   905→| **Files modified** | `src/components/pim/currency-value.tsx` (new), `src/components/pim/ecommerce-view.tsx`, `src/components/pim/inventory-view.tsx`, `src/components/pim/system-monitor-view.tsx`, `src/components/pim/valuation-view.tsx` |
+   906→| **Fix** | Created `CurrencyValue` component with container queries (`cqi` units), `min-w-0`, `overflow-hidden`, responsive font sizing via `clamp()`. KWD prefix on line 1, amount on line 2 |
+   907→
+   908→### 7. Refund Method Not Persisting
+   909→
+   910→| Field | Details |
+   911→|-------|---------|
+   912→| **Problem** | Refund method (bank_transfer/cash/etc.) was not saved when issuing a refund |
+   913→| **Root cause** | `/api/refunds/[id]/issue` route didn't read `method` from request body — only updated `status`, `refundedBy`, `refundedAt` |
+   914→| **Files modified** | `src/app/api/refunds/[id]/issue/route.ts` |
+   915→| **Fix** | Added `body.method` to the Prisma update: `method: body.method ?? existing.method ?? null` |
+   916→
+   917→### 8. Returns Over-Quantity Validation Gap
+   918→
+   919→| Field | Details |
+   920→|-------|---------|
+   921→| **Problem** | Returns API allowed returning more quantity than ordered when return item had `productId` but no `orderItemId` |
+   922→| **Root cause** | Validation only checked quantity when `orderItemId` was provided. Items with only `productId` skipped validation (`if (!it.orderItemId) continue`) |
+   923→| **Files modified** | `src/app/api/returns/route.ts` |
+   924→| **Fix** | Added `productId` → `orderItem` fallback mapping. Validation now checks by both `orderItemId` and `productId` |
+   925→
+   926→### 9. Missing API Authentication (27 routes unauthenticated)
+   927→
+   928→| Field | Details |
+   929→|-------|---------|
+   930→| **Problem** | 27 API routes had no authentication — anyone could create/modify/delete products, adjust inventory, import/export |
+   931→| **Root cause** | `getCurrentUser()` check was missing from product, inventory, import, export, department, category, brand, warehouse, and export routes |
+   932→| **Files modified** | 27 route files in `src/app/api/` |
+   933→| **Fix** | Added `getCurrentUser()` auth check to every handler. Unauthenticated → 401 |
+   934→
+   935→### 10. Hidden Products Leaking to Public API
+   936→
+   937→| Field | Details |
+   938→|-------|---------|
+   939→| **Problem** | Products with `isVisible=false` appeared on the public website API |
+   940→| **Root cause** | Public API filtered by `status` but not by `isVisible` |
+   941→| **Files modified** | `src/app/api/public/products/route.ts` |
+   942→| **Fix** | Added `{ isVisible: true }` and `{ isDiscontinued: false }` to the WHERE clause |
+   943→
+   944→### 11. Phone Normalization
+   945→
+   946→| Field | Details |
+   947→|-------|---------|
+   948→| **Problem** | Customer search by phone didn't work with different formats (+965 9988 1234 vs 99881234) |
+   949→| **Root cause** | No phone normalization — raw phone string stored and searched |
+   950→| **Files modified** | `src/lib/phone.ts` (new), `src/app/api/customers/route.ts`, `src/app/api/customers/[id]/route.ts`, `src/app/api/search/route.ts` |
+   951→| **Fix** | Created `normalizePhone()`: strip non-digits → drop leading 00 → drop Kuwait 965 prefix (for ≥7 digit numbers). Applied on customer create/update and search |
+   952→
+   953→### 12. Inventory Panel Stickiness
+   954→
+   955→| Field | Details |
+   956→|-------|---------|
+   957→| **Problem** | Inventory cards stuck to the screen and didn't scroll with the page |
+   958→| **Root cause** | CSS `position: sticky` on inventory card components |
+   959→| **Files modified** | `src/components/pim/inventory-view.tsx` |
+   960→| **Fix** | Removed sticky positioning — all panels use normal document flow |
+   961→
+   962→### 13. Filter Overflow
+   963→
+   964→| Field | Details |
+   965→|-------|---------|
+   966→| **Problem** | Advanced filters overflowed the toolbar on narrow viewports |
+   967→| **Root cause** | All filters were inline in the toolbar with no wrapping |
+   968→| **Files modified** | `src/components/pim/products-view.tsx` |
+   969→| **Fix** | Moved advanced filters into a Sheet drawer (right-side panel). Stock status chips remain in the toolbar with live counts |
+   970→
+   971→---
+   972→
+   973→## SECTION 12 — BUSINESS RULES
+   974→
+   975→### Product Visibility on Website
+   976→
+   977→- Product appears on public API IF: `isVisible=true AND isDiscontinued=false AND status IN ['approved','published'] AND completion_score >= 80%`
+   978→- Hidden products (`isVisible=false`): invisible on website, visible in PIM
+   979→- Discontinued products (`isDiscontinued=true`): invisible on website, kept in PIM for reference
+   980→- Out-of-stock products (`totalWarehouses=0`): appear on website with `stock=0`, website should show "unavailable"
+   981→
+   982→### Customer Risk Levels
+   983→
+   984→- **Green**: No restrictions, no override logged
+   985→- **Yellow**: Order allowed, override auto-logged (riskOverrideBy/Reason/At)
+   986→- **Red**: Order blocked without `riskOverrideReason` (422 error). With override reason: order proceeds, override logged
+   987→
+   988→### Returns Workflow
+   989→
+   990→- Return can only be created against a delivered order
+   991→- Return quantity cannot exceed original order item quantity
+   992→- Only items with condition `new` or `opened` are restocked on receive
+   993→- Items with condition `damaged` or `defective` go to write-off (not restocked)
+   994→- Double-receive is rejected (409)
+   995→- Full audit trail required (requestedBy/At, approvedBy/At, receivedBy/At)
+   996→
+   997→### Refund Workflow
+   998→
+   999→- Refund can be created against any order with an invoice
+  1000→- Refund amount cannot exceed order grand total
+  1001→- Refund does NOT change stock (only returns change stock)
+  1002→- Issuing refund sets invoice status → 'refunded' and order paymentStatus → 'refunded'
+  1003→- Refund method must persist (bank_transfer/cash/store_credit/knet_reversal)
+  1004→- Double-approve is rejected (409)
+  1005→
+  1006→### Stock Adjustment Rules
+  1007→
+  1008→- Every stock movement creates an InventoryTransaction ledger entry (immutable)
+  1009→- Stock movements: stock-in (arrival), stock-out (sale), adjustment (correction), damage (loss), return (restock)
+  1010→- Quantity changed is signed (positive for additions, negative for removals)
+  1011→- `quantityBefore + quantityChanged = quantityAfter` (always verified)
+  1012→- Negative stock prevented for stock-out/damage/transfer (allowed temporarily for adjustment)
+  1013→- Reason field is required for all manual movements
+  1014→
+  1015→### Order Status Flow
+  1016→
+  1017→- Allowed transitions: pending → confirmed → processing → packed → shipped → out-for-delivery → delivered
+  1018→- Cancelled allowed from any status
+  1019→- No enforced sequence (staff can jump statuses, but it's not recommended)
+  1020→- shippedDate auto-stamped on first transition to 'shipped'
+  1021→- deliveredDate auto-stamped on first transition to 'delivered'
+  1022→
+  1023→### Invoice Generation
+  1024→
+  1025→- Invoice can only be created for orders with status 'shipped' or 'delivered'
+  1026→- Invoice amount = order grandTotal (never client-specified)
+  1027→- Invoice number auto-generated: INV-YYYYMMDD-XXXX-NNN
+  1028→- Invoice status: issued (default), paid, void, refunded
+  1029→- On order cancellation: all related invoices → status 'void'
+  1030→
+  1031→---
+  1032→
+  1033→## SECTION 13 — COMPLETE FEATURE INVENTORY
+  1034→
+  1035→| Feature | Location | Status | API | DB Tables |
+  1036→|---------|----------|--------|-----|-----------|
+  1037→| Dashboard KPIs | Dashboard | ✅ | /api/products/stats | Product |
+  1038→| Stock breakdown | Dashboard | ✅ | /api/products/stats | Product |
+  1039→| Department/Category overview | Dashboard | ✅ | /api/products/stats | Product, Department, Category |
+  1040→| Product list | Products | ✅ | /api/products | Product + relations |
+  1041→| Product search | Products | ✅ | /api/products?search= | Product |
+  1042→| Product filters (dept/cat/price) | Products | ✅ | /api/products?... | Product |
+  1043→| Advanced filters (color/material/country/visibility/stock) | Products → Filters drawer | ✅ | /api/products?colors=&materials=... | Product + ProductColor/Material |
+  1044→| Stock status chips with counts | Products | ✅ | /api/products/counts | Product |
+  1045→| Facet values with counts | Products → Filters drawer | ✅ | /api/products/facets | ProductColor/Material, Product |
+  1046→| Bulk delete | Products | ✅ | /api/products/bulk | Product |
+  1047→| Bulk move (dept/cat) | Products | ✅ | /api/products/bulk-move | Product |
+  1048→| Export to Excel | Products | ✅ | /api/export/excel | Product + relations |
+  1049→| Product Editor | Product Editor | ✅ | /api/products/[id] | Product + all child tables |
+  1050→| Product History tab | Product Editor | ✅ | /api/inventory/transactions?productId= | InventoryTransaction |
+  1051→| Image upload | Product Editor → Media | ✅ | /api/upload/image | ProductImage |
+  1052→| Image replace | Product Editor → Media | ✅ | /api/upload/image | ProductImage |
+  1053→| Image delete | Product Editor → Media | ✅ | (client-side) | ProductImage |
+  1054→| Image reorder | Product Editor → Media | ✅ | (client-side) | ProductImage |
+  1055→| Image set primary | Product Editor → Media | ✅ | (client-side) | ProductImage |
+  1056→| Low stock threshold | Product Editor → Inventory | ✅ | /api/products/[id] | Product.lowStockThreshold |
+  1057→| Stock status badge | Product Editor → Inventory | ✅ | (computed client-side) | Product |
+  1058→| Warning banner | Product Editor → Inventory | ✅ | (computed client-side) | Product |
+  1059→| Visibility toggle | Product Editor → Inventory | ✅ | /api/products/[id] | Product.isVisible |
+  1060→| Discontinued toggle | Product Editor → Inventory | ✅ | /api/products/[id] | Product.isDiscontinued |
+  1061→| Completion score | Product Editor | ✅ | (computed client-side) | Product + relations |
+  1062→| Catalog Health - Review Queue | Catalog Health | ✅ | /api/products?reviewFilter= | Product |
+  1063→| Catalog Health - Data Quality | Catalog Health | ✅ | /api/products?reviewFilter= | Product |
+  1064→| Catalog Health - SEO Health | Catalog Health | ✅ | /api/products?pageSize=100 | Product |
+  1065→| Inventory dashboard | Inventory | ✅ | /api/inventory/dashboard | Product, VariantInventory, InventoryTransaction |
+  1066→| Stock Ledger | Inventory → Stock Ledger | ✅ | /api/inventory/transactions | InventoryTransaction |
+  1067→| Stock Movements form | Inventory → Stock Movements | ✅ | /api/inventory/adjust | InventoryTransaction, VariantInventory, Product |
+  1068→| Quick Stock Update | Inventory → Quick Stock Update | ✅ | /api/products/bulk-stock | Product |
+  1069→| Orders list | Ecommerce → Orders | ✅ | /api/orders | Order, Customer |
+  1070→| Order search | Ecommerce → Orders | ✅ | /api/orders?search= | Order, Customer |
+  1071→| Order status filter chips | Ecommerce → Orders | ✅ | (client-side filter) | — |
+  1072→| Order detail dialog | Ecommerce → Orders | ✅ | /api/orders/[id] | Order + relations |
+  1073→| Order status change | Ecommerce → Orders | ✅ | PUT /api/orders/[id] | Order |
+  1074→| Customer list | Ecommerce → Customers | ✅ | /api/customers | Customer |
+  1075→| Customer search | Ecommerce → Customers | ✅ | /api/customers?search= | Customer |
+  1076→| Customer risk filter | Ecommerce → Customers | ✅ | (client-side filter) | — |
+  1077→| Customer detail dialog | Ecommerce → Customers | ✅ | /api/customers/[id] | Customer + Orders |
+  1078→| Set Risk dialog | Ecommerce → Customers | ✅ | PUT /api/customers/[id] | Customer |
+  1079→| Customer notes | Ecommerce → Customers | ✅ | PUT /api/customers/[id] | Customer.notes |
+  1080→| Invoice list | Ecommerce → Invoices | ✅ | /api/invoices | Invoice, Order, Customer |
+  1081→| Invoice detail dialog | Ecommerce → Invoices | ✅ | /api/invoices/[id] | Invoice + Order + Customer + Items |
+  1082→| Returns list | Ecommerce → Returns | ✅ | /api/returns | Return, Order, Customer |
+  1083→| Return detail dialog | Ecommerce → Returns | ✅ | /api/returns/[id] | Return + relations |
+  1084→| Return approve/reject/receive | Ecommerce → Returns | ✅ | POST /api/returns/[id]/... | Return, ReturnItem, InventoryTransaction |
+  1085→| Refunds list | Ecommerce → Refunds | ✅ | /api/refunds | Refund, Order, Customer |
+  1086→| Refund detail dialog | Ecommerce → Refunds | ✅ | /api/refunds/[id] | Refund + relations |
+  1087→| Refund approve/reject/issue | Ecommerce → Refunds | ✅ | POST /api/refunds/[id]/... | Refund, Invoice, Order |
+  1088→| Import (Create/Update/Upsert) | Import | ✅ | /api/import/excel | Product |
+  1089→| Import preview | Import | ✅ | /api/import/preview | — |
+  1090→| Departments CRUD | Settings → Departments | ✅ | /api/departments | Department |
+  1091→| Categories CRUD | Settings → Categories | ✅ | /api/categories | Category |
+  1092→| Export Center | Settings → Export Center | ✅ | /api/exports | ExportJob |
+  1093→| Recycle Bin | Settings → Recycle Bin | ✅ | /api/products?status=archived | Product |
+  1094→| Users & Roles | Settings → Users & Roles | ✅ | /api/users | User |
+  1095→| Audit Log | Settings → Audit Log | ✅ | /api/activity-log | ActivityLog |
+  1096→| System Monitor | Settings → System Monitor | ✅ | /api/health, /api/inventory/dashboard | Multiple |
+  1097→| Global Search (⌘K) | Topbar | ✅ | /api/search | Multiple |
+  1098→| Public Product API | (external) | ✅ | /api/public/products | Product |
+  1099→| Customer risk enforcement | Order creation | ✅ | POST /api/orders | Order, Customer |
+  1100→| Stock decrement on order | Order creation | ✅ | POST /api/orders | Product, VariantInventory, InventoryTransaction |
+  1101→| Stock restore on cancel | Order cancellation | ✅ | PUT /api/orders/[id] | Product, VariantInventory, InventoryTransaction |
+  1102→| Return auto-restock | Return receive | ✅ | POST /api/returns/[id]/receive | Product, VariantInventory, InventoryTransaction |
+  1103→
+  1104→---
+  1105→
+  1106→## SECTION 14 — NON REGRESSION RULES
+  1107→
+  1108→### Sidebar (MUST NOT CHANGE)
+  1109→
+  1110→```
+  1111→Dashboard
+  1112→Products
+  1113→Catalog Health
+  1114→Inventory
+  1115→Ecommerce
+  1116→Import
+  1117→Settings
+  1118→```
+  1119→
+  1120→- No Suppliers tab
+  1121→- No Purchase Orders tab
+  1122→- No ERP modules
+  1123→- No Warehouses tab
+  1124→
+  1125→### Inventory (MUST NOT CHANGE)
+  1126→
+  1127→- 3 tabs: Stock Ledger, Stock Movements, Quick Stock Update
+  1128→- No Transfers tab (dead code removed)
+  1129→- No sticky panels
+  1130→- `Total Stock = Showroom + Basement` (always, never independent)
+  1131→
+  1132→### Ecommerce (MUST NOT CHANGE)
+  1133→
+  1134→- 5 tabs: Orders, Customers, Invoices, Returns, Refunds
+  1135→- Returns and Refunds tabs are REQUIRED
+  1136→
+  1137→### Stock Calculation (MUST NOT CHANGE)
+  1138→
+  1139→- `Product.totalWarehouses = Product.shuwaikhShowroom + Product.shuwaikhBasement`
+  1140→- VariantInventory must mirror Product columns
+  1141→- Stock locations: ONLY Showroom + Basement (no third warehouse)
+  1142→
+  1143→### Customer Risk (MUST NOT CHANGE)
+  1144→
+  1145→- Colors: Green (emerald), Yellow (amber), Red (rose)
+  1146→- Red customers MUST be blocked without override reason
+  1147→- Override MUST be logged (by, reason, timestamp)
+  1148→
+  1149→### Returns Workflow (MUST NOT CHANGE)
+  1150→
+  1151→- Status: requested → approved → received → restocked (or rejected)
+  1152→- Receiving MUST increase stock (for condition=new/opened)
+  1153→- Damaged/defective items MUST NOT be restocked
+  1154→
+  1155→### Refunds Workflow (MUST NOT CHANGE)
+  1156→
+  1157→- Status: pending → approved → refunded (or rejected)
+  1158→- Refund method MUST persist
+  1159→- Refund MUST NOT change stock
+  1160→
+  1161→### Scroll (MUST NOT CHANGE)
+  1162→
+  1163→- `html, body { overflow: hidden; height: 100% }`
+  1164→- `<main>` is the ONLY scroll container (`position: relative; overflow-y: auto`)
+  1165→- No second browser scroll container
+  1166→
+  1167→### KPI (MUST NOT CHANGE)
+  1168→
+  1169→- All currency KPI values MUST use CurrencyValue component
+  1170→- No `truncate` on currency values
+  1171→- No `break-all` on currency values
+  1172→
+  1173→### Color Palette (MUST NOT CHANGE)
+  1174→
+  1175→- Allowed: slate, emerald, amber, rose, sky, violet, teal
+  1176→- Prohibited: indigo, blue
+  1177→
+  1178→### Public API (MUST NOT CHANGE)
+  1179→
+  1180→- Filter: `isVisible=true AND isDiscontinued=false AND status IN [approved,published] AND completion>=80%`
+  1181→- Hidden products NEVER appear
+  1182→- Discontinued products NEVER appear
+  1183→
+  1184→### Dead Code (MUST NOT REAPPEAR)
+  1185→
+  1186→- No `warehouses-view.tsx`
+  1187→- No `suppliers-view.tsx`
+  1188→- No `purchase-orders-view.tsx`
+  1189→- No dead TransfersTab in inventory-view.tsx
+  1190→- No `createWarehouse/updateWarehouse/deleteWarehouse` in api-client.ts
+  1191→
+  1192→---
+  1193→
+  1194→## SECTION 15 — REBUILD GUIDE
+  1195→
+  1196→### Step 1: Initialize Project
+  1197→
+  1198→```bash
+  1199→mkdir pim-studio && cd pim-studio
+  1200→bun init
+  1201→```
+  1202→
+  1203→### Step 2: Install Dependencies
+  1204→
+  1205→```bash
+  1206→bun add next@16 react@19 react-dom@19 prisma @prisma/client
+  1207→bun add @radix-ui/react-* (all radix packages)
+  1208→bun add @tanstack/react-table @tanstack/react-query
+  1209→bun add react-hook-form @hookform/resolvers zod
+  1210→bun add @dnd-kit/core @dnd-kit/sortable @dnd-kit/utilities
+  1211→bun add react-dropzone sharp exceljs
+  1212→bun add bcryptjs jsonwebtoken cookie
+  1213→bun add lucide-react class-variance-authority clsx tailwind-merge
+  1214→bun add sonner date-fns
+  1215→bun add -d typescript @types/react @types/node @types/bcryptjs
+  1216→bun add -d eslint eslint-config-next
+  1217→```
+  1218→
+  1219→### Step 3: Configure Tailwind CSS 4
+  1220→
+  1221→```css
+  1222→@import "tailwindcss";
+  1223→@import "tw-animate-css";
+  1224→@custom-variant dark (&:is(.dark *));
+  1225→```
+  1226→
+  1227→### Step 4: Create Prisma Schema
+  1228→
+  1229→Create `prisma/schema.prisma` with all 39 models (see Section 7 for complete field list). Key models: Product, Customer, Order, OrderItem, Invoice, Return, ReturnItem, Refund, Department, Category, Brand, Warehouse, ProductVariant, VariantInventory, InventoryTransaction, User, ActivityLog.
+  1230→
+  1231→### Step 5: Initialize Database
+  1232→
+  1233→```bash
+  1234→mkdir db
+  1235→echo "DATABASE_URL=file:$(pwd)/db/custom.db" > .env
+  1236→bun run db:push
+  1237→```
+  1238→
+  1239→### Step 6: Create Lib Files
+  1240→
+  1241→Create in this order (dependencies flow downward):
+  1242→1. `src/lib/utils.ts` — cn() helper
+  1243→2. `src/lib/db.ts` — Prisma client singleton
+  1244→3. `src/lib/auth.ts` — hashPassword, verifyPassword, getCurrentUser
+  1245→4. `src/lib/types.ts` — TypeScript interfaces
+  1246→5. `src/lib/format.ts` — formatPrice, formatDate, formatNumber, formatRelative
+  1247→6. `src/lib/slug.ts` — slugify, uniqueSlug
+  1248→7. `src/lib/phone.ts` — normalizePhone
+  1249→8. `src/lib/rbac.ts` — Role, Permission, can() helper
+  1250→9. `src/lib/completion.ts` — computeCompletion, isPublishable
+  1251→10. `src/lib/product-include.ts` — productFullInclude, resolveSortBy
+  1252→11. `src/lib/inventory.ts` — recordTransaction, transferStock, computeInventoryValuation
+  1253→12. `src/lib/returns-api.ts` — serializeReturn, serializeRefund, include constants
+  1254→13. `src/lib/options.ts` — COLORS, COUNTRIES, MATERIALS constants
+  1255→14. `src/lib/api-client.ts` — api object with all methods
+  1256→15. `src/lib/store.ts` — Zustand store (view, listQuery, settingsSection, searchOpen)
+  1257→
+  1258→### Step 7: Create API Routes
+  1259→
+  1260→Create in this order:
+  1261→1. Auth: `/api/auth/login`, `/api/auth/me`, `/api/auth/change-password`
+  1262→2. Products: `/api/products`, `/api/products/[id]`, `/api/products/stats`, `/api/products/counts`, `/api/products/facets`, `/api/products/bulk`, `/api/products/bulk-stock`
+  1263→3. Orders: `/api/orders`, `/api/orders/[id]`
+  1264→4. Customers: `/api/customers`, `/api/customers/[id]`
+  1265→5. Invoices: `/api/invoices`, `/api/invoices/[id]`
+  1266→6. Returns: `/api/returns`, `/api/returns/[id]`, `/api/returns/[id]/approve`, `/api/returns/[id]/reject`, `/api/returns/[id]/receive`
+  1267→7. Refunds: `/api/refunds`, `/api/refunds/[id]`, `/api/refunds/[id]/approve`, `/api/refunds/[id]/reject`, `/api/refunds/[id]/issue`
+  1268→8. Inventory: `/api/inventory/dashboard`, `/api/inventory/transactions`, `/api/inventory/adjust`
+  1269→9. Catalog: `/api/departments`, `/api/categories`, `/api/brands`, `/api/warehouses`
+  1270→10. Public: `/api/public/products`, `/api/public/departments`, `/api/public/categories`, `/api/public/brands`, `/api/public/filters`
+  1271→11. Other: `/api/search`, `/api/ecommerce/stats`, `/api/health`, `/api/upload/image`, `/api/import/*`, `/api/export/*`, `/api/exports/*`, `/api/users`, `/api/activity-log`
+  1272→
+  1273→### Step 8: Create UI Components
+  1274→
+  1275→Create in this order:
+  1276→1. shadcn/ui base components (Button, Input, Card, Table, Dialog, Select, etc.)
+  1277→2. `src/components/pim/sidebar.tsx`
+  1278→3. `src/components/pim/topbar.tsx`
+  1279→4. `src/components/pim/currency-value.tsx`
+  1280→5. `src/components/pim/dashboard-view.tsx`
+  1281→6. `src/components/pim/products-view.tsx`
+  1282→7. `src/components/pim/product-editor.tsx`
+  1283→8. `src/components/pim/product-history-tab.tsx`
+  1284→9. `src/components/pim/image-manager.tsx`
+  1285→10. `src/components/pim/inventory-view.tsx`
+  1286→11. `src/components/pim/quick-stock-update.tsx`
+  1287→12. `src/components/pim/ecommerce-view.tsx` (largest component — 3000+ lines)
+  1288→13. `src/components/pim/catalog-health-view.tsx`
+  1289→14. `src/components/pim/import-view.tsx`
+  1290→15. `src/components/pim/settings-view.tsx`
+  1291→16. `src/components/pim/global-search.tsx`
+  1292→17. Supporting: combobox, repeater, product-search-popover, dept-category-select, bulk-assign-dialog, etc.
+  1293→
+  1294→### Step 9: Create App Shell
+  1295→
+  1296→1. `src/app/layout.tsx` — root layout with fonts + Sonner toaster
+  1297→2. `src/app/page.tsx` — main app shell (auth check, sidebar, topbar, main, footer, global search)
+  1298→3. `src/app/login/page.tsx` — login page
+  1299→4. `src/app/globals.css` — Tailwind import + theme variables + scroll fix (`html, body { overflow: hidden; height: 100% }`)
+  1300→
+  1301→### Step 10: Seed Database
+  1302→
+  1303→```bash
+  1304→bun run scripts/seed-admin.ts        # Admin user
+  1305→bun run scripts/seed-warehouses.ts   # Showroom + Basement
+  1306→bun run scripts/seed-production.ts   # 40 products + 25 customers + 50 orders + 36 invoices
+  1307→bun run scripts/enrich-colors-materials.ts  # Colors + materials
+  1308→```
+  1309→
+  1310→### Step 11: Verify
+  1311→
+  1312→```bash
+  1313→bun run lint                         # 0 errors
+  1314→bun run scripts/audit-workspace.ts   # 43/43 passed
+  1315→bun run scripts/data-integrity.ts    # 0 issues
+  1316→bun run dev                          # Server on localhost:3000
+  1317→```
+  1318→
+  1319→---
+  1320→
+  1321→## SECTION 16 — TESTING GUIDE
+  1322→
+  1323→### Product Creation Test
+  1324→
+  1325→1. Login as admin@pim.local / Pim@Admin2025!
+  1326→2. Navigate to Products → Add product
+  1327→3. Fill all required fields (name, department, category, price, stock)
+  1328→4. Upload an image, set as primary
+  1329→5. Add features, specifications, applications
+  1330→6. Add colors, materials
+  1331→7. Fill SEO fields (slug, meta title, meta description)
+  1332→8. Save
+  1333→9. Verify product appears in Products list
+  1334→10. Search by name, ND number, barcode — all should find the product
+  1335→11. Re-open product — verify all data persisted
+  1336→
+  1337→### Inventory Test
+  1338→
+  1339→1. Navigate to Inventory → Stock Movements
+  1340→2. Select a product, select Showroom location
+  1341→3. Choose "Stock Arrival", direction Add (+), quantity 50
+  1342→4. Enter reason + reference number
+  1343→5. Save → verify stock increased by 50
+  1344→6. Go to Quick Stock Update → enter -5 for the same product → Save
+  1345→7. Verify stock decreased by 5
+  1346→8. Check Stock Ledger → verify both transactions appear with correct before/after quantities
+  1347→
+  1348→### Order Test
+  1349→
+  1350→1. Navigate to Ecommerce → Orders
+  1351→2. Search for an existing order by order number
+  1352→3. Click View → verify order detail dialog shows customer, line items, totals
+  1353→4. Change status through the full flow: pending → confirmed → processing → packed → shipped → out-for-delivery → delivered
+  1354→5. Verify each status change succeeds (200)
+  1355→6. Create a new order → verify stock decremented
+  1356→7. Cancel the order → verify stock restored
+  1357→
+  1358→### Invoice Test
+  1359→
+  1360→1. Find a delivered order
+  1361→2. Create invoice → verify invoice number, customer name, order number, amount
+  1362→3. Open invoice detail → verify line items + total
+  1363→4. Verify invoice amount = order grandTotal
+  1364→
+  1365→### Return Test
+  1366→
+  1367→1. Find a delivered order with quantity ≥ 2
+  1368→2. Create return for quantity 1, condition "new"
+  1369→3. Approve the return
+  1370→4. Receive the return → verify stock increased by 1
+  1371→5. Check return detail → verify audit trail (requestedBy/At, approvedBy/At, receivedBy/At)
+  1372→
+  1373→### Refund Test
+  1374→
+  1375→1. Find an order with an invoice
+  1376→2. Create refund for partial amount
+  1377→3. Approve the refund
+  1378→4. Issue the refund with method "bank_transfer"
+  1379→5. Verify refund status = "refunded", method = "bank_transfer"
+  1380→6. Verify invoice status = "refunded", order paymentStatus = "refunded"
+  1381→7. Verify stock UNCHANGED (refunds don't affect stock)
+  1382→
+  1383→### Risk Flag Test
+  1384→
+  1385→1. Navigate to Customers → find a green customer
+  1386→2. Set risk to Yellow with reason/evidence/notes
+  1387→3. Create order for this customer → verify order succeeds, override logged
+  1388→4. Set risk to Red
+  1389→5. Attempt order without override → verify 422 blocked
+  1390→6. Attempt order with override reason → verify order succeeds
+  1391→7. Verify override fields (riskOverrideBy/Reason/At) populated
+  1392→
+  1393→### Search Test
+  1394→
+  1395→1. Press ⌘K → global search opens
+  1396→2. Search by product name → results appear
+  1397→3. Search by order number → results appear
+  1398→4. Search by customer name → results appear
+  1399→5. Search by partial phone number → results appear
+  1400→
+  1401→### Filter Test
+  1402→
+  1403→1. Navigate to Products
+  1404→2. Click Filters → Sheet drawer opens
+  1405→3. Select Color = Silver → Apply → verify only silver products appear
+  1406→4. Add Material = Steel → Apply → verify combined filter works
+  1407→5. Add Stock Status = Low → Apply → verify further filtering
+  1408→6. Clear all → verify all products return
+  1409→
+  1410→### Export Test
+  1411→
+  1412→1. Navigate to Products
+  1413→2. Click Export all
+  1414→3. Verify .xlsx file downloads
+  1415→4. Open file → verify product data matches database
+  1416→
+  1417→### Public API Test
+  1418→
+  1419→1. GET /api/public/products → verify only visible + published + non-discontinued + completion ≥ 80% products appear
+  1420→2. Set a product to isVisible=false → verify it disappears from public API
+  1421→3. Set a product to isDiscontinued=true → verify it disappears from public API
+  1422→4. Find an out-of-stock product → verify it appears with stock=0
+  1423→
+  1424→### Performance Test
+  1425→
+  1426→- Search response < 500ms
+  1427→- Filter response < 500ms
+  1428→- Product detail load < 500ms
+  1429→- Order detail load < 500ms
+  1430→- List 100 products < 500ms
+  1431→
+  1432→---
+  1433→
+  1434→## SECTION 17 — FINAL SYSTEM SNAPSHOT
+  1435→
+  1436→```
+  1437→PIM STUDIO
+  1438→├── Dashboard
+  1439→│   ├── 5 KPI cards (Total Products, Warehouse Stock, Low Stock, With Images, Missing Content)
+  1440→│   ├── Stock breakdown (Showroom vs Basement)
+  1441→│   └── Department → Category overview
+  1442→│
+  1443→├── Products
+  1444→│   ├── Search bar (name, ND, barcode, item code)
+  1445→│   ├── Department + Category dropdowns
+  1446→│   ├── Filters button → Sheet drawer (Stock Status, Visibility, Price, Color, Material, Country)
+  1447→│   ├── Stock status chips (All/In Stock/Low Stock/Out of Stock/Visible/Hidden with counts)
+  1448→│   ├── Product table (20 per page)
+  1449→│   ├── Bulk actions (Move, Export, Delete)
+  1450→│   └── Product Editor
+  1451→│       ├── Tab: Details
+  1452→│       │   ├── General Information (Department, Category, Brand, Status)
+  1453→│       │   ├── Descriptions (Overview, Short, English, Arabic)
+  1454→│       │   ├── Identifiers (ND, Barcode, Item Code, SR)
+  1455→│       │   ├── Dimensions (L, W, H, Diameter, Volume, PCS)
+  1456→│       │   ├── Origin (Made In)
+  1457→│       │   ├── SEO (Slug, Meta, OG)
+  1458→│       │   ├── Homepage Flags (6 toggles)
+  1459→│       │   ├── Features (sortable repeater)
+  1460→│       │   ├── Specifications (sortable repeater)
+  1461→│       │   ├── Applications (sortable repeater)
+  1462→│       │   ├── Colors (multi-select + custom)
+  1463→│       │   ├── Materials (multi-select + custom)
+  1464→│       │   ├── Additional Info (multi-select + custom)
+  1465→│       │   ├── Media (Image Manager: upload/replace/delete/reorder/primary)
+  1466→│       │   ├── Inventory & Visibility (Showroom, Basement, Total[readonly], Threshold, Status, Warning, Visible, Discontinued)
+  1467→│       │   ├── Completion indicator (score + missing fields)
+  1468→│       │   └── Sticky save bar
+  1469→│       └── Tab: History (stock movement timeline, lazy-loaded)
+  1470→│
+  1471→├── Catalog Health
+  1472→│   ├── Tab: Review Queue (approve/reject products)
+  1473→│   ├── Tab: Data Quality (completion distribution, top issues, worst products)
+  1474→│   └── Tab: SEO Health (SEO field coverage, critical issues)
+  1475→│
+  1476→├── Inventory
+  1477→│   ├── KPI cards (Inventory Value, Total Units, Low Stock, Out of Stock)
+  1478→│   ├── Stock by Warehouse (Showroom vs Basement)
+  1479→│   ├── Top Stocked Products
+  1480→│   ├── Tab: Stock Ledger (paginated transaction history with filters)
+  1481→│   ├── Tab: Stock Movements (form: product, location, type, direction, qty, reason, reference, notes)
+  1482→│   └── Tab: Quick Stock Update (spreadsheet with +/- deltas, search, sort, filter, sticky footer)
+  1483→│
+  1484→├── Ecommerce
+  1485→│   ├── Tab: Orders (search, 11 status chips, 7 stat cards, order table, detail dialog)
+  1486→│   ├── Tab: Customers (search, risk filter chips, customer table, detail dialog, Set Risk dialog)
+  1487→│   ├── Tab: Invoices (search, invoice table, detail dialog)
+  1488→│   ├── Tab: Returns (search, 5 status chips, return table, detail dialog, approve/reject/receive)
+  1489→│   └── Tab: Refunds (search, 5 status chips, refund table, detail dialog, approve/reject/issue)
+  1490→│
+  1491→├── Import
+  1492→│   ├── Dropzone upload
+  1493→│   ├── Mode selector (Create/Update/Upsert)
+  1494→│   ├── Match by selector (Barcode/ND Number/Item Code)
+  1495→│   ├── Column mapping table
+  1496→│   ├── Preview rows with validation
+  1497→│   └── Results screen (imported/updated/skipped/errors + error details)
+  1498→│
+  1499→├── Settings
+  1500→│   ├── Catalog: Departments (CRUD)
+  1501→│   ├── Catalog: Categories (CRUD)
+  1502→│   ├── Operations: Export Center (job history + download)
+  1503→│   ├── Operations: Recycle Bin (archived products, restore/delete)
+  1504→│   ├── Administration: Users & Roles (CRUD with 6 roles)
+  1505→│   ├── Administration: Audit Log (paginated activity log)
+  1506→│   └── Administration: System Monitor (health + inventory value + valuation report)
+  1507→│
+  1508→├── Global Search (⌘K)
+  1509→│   └── 9 scopes: Products, Orders, Customers, Invoices, Categories, Departments, Barcodes, ND Numbers, Item Codes
+  1510→│
+  1511→└── API Layer (73 routes)
+  1512→    ├── Auth (login, logout, me, change-password)
+  1513→    ├── Products (CRUD, bulk, stats, counts, facets, review-stats, stock)
+  1514→    ├── Orders (CRUD with stock reservation + risk enforcement)
+  1515→    ├── Customers (CRUD with risk + notes)
+  1516→    ├── Invoices (CRUD with validation)
+  1517→    ├── Returns (CRUD + approve/reject/receive with auto-restock)
+  1518→    ├── Refunds (CRUD + approve/reject/issue with method persistence)
+  1519→    ├── Inventory (dashboard, transactions, adjust)
+  1520→    ├── Catalog (departments, categories, brands, warehouses)
+  1521→    ├── Public (products, departments, categories, brands, filters — no auth)
+  1522→    ├── Search (universal, 9 scopes)
+  1523→    ├── Ecommerce Stats (dashboard KPIs)
+  1524→    ├── Import (preview, excel with Create/Update/Upsert)
+  1525→    ├── Export (excel + export jobs)
+  1526→    ├── Upload (image with sharp compression)
+  1527→    ├── Users (CRUD)
+  1528→    ├── Activity Log (paginated)
+  1529→    └── Health (system check, no auth)
+  1530→```
+  1531→
+  1532→---
+  1533→
+  1534→## SECTION 18 — FUTURE DEVELOPER HANDBOOK
+  1535→
+  1536→### Important Architectural Decisions
+  1537→
+  1538→1. **Single-page application** — All views are client-side via Zustand store. Only `/` and `/login` are server-rendered. This makes the app fast but means there are no direct URLs to specific pages (e.g., `/products` doesn't exist as a route).
+  1539→
+  1540→2. **SQLite for development** — The database is SQLite via Prisma. For production, migrate to PostgreSQL by changing `DATABASE_URL` and running `bun run db:push`. The Prisma schema is database-agnostic.
+  1541→
+  1542→3. **Full-replace PUT for products** — The PUT /api/products/[id] route deletes all child collections (features, specs, images, etc.) and recreates them. This means partial updates are NOT supported — the client must send the complete product object. The Product Editor form always sends the full object.
+  1543→
+  1544→4. **Stock dual-storage** — Stock is stored in both `Product` columns (`shuwaikhShowroom`, `shuwaikhBasement`, `totalWarehouses`) AND `VariantInventory` rows. Both must be kept in sync. The `scripts/data-integrity.ts` script verifies this.
+  1545→
+  1546→5. **Session-based auth** — Authentication uses a signed JWT in a `pim-session` cookie (not NextAuth's default token system). The `getCurrentUser()` helper reads and verifies this cookie.
+  1547→
+  1548→6. **Container queries for KPI** — The `CurrencyValue` component uses CSS container queries (`cqi` units) to resize currency values responsively within KPI cards. The card root has `[container-type: inline-size]`.
+  1549→
+  1550→### Things NOT to Refactor
+  1551→
+  1552→- **The PUT /api/products/[id] full-replace pattern** — Changing to partial updates would require significant refactoring of the Product Editor form and could introduce data loss bugs.
+  1553→- **The dual stock storage** — Removing either Product columns or VariantInventory would break multiple features (dashboard, inventory, public API, product editor).
+  1554→- **The Zustand store** — The view-switching pattern is deeply integrated. Converting to Next.js router would be a full rewrite.
+  1555→- **The `serialize()` functions** — Each API route has its own serializer that converts Date objects to ISO strings. These are critical for the frontend to parse dates correctly.
+  1556→- **The `customerDisplayName()` helper** — This function handles the fallback from flat `customerName` to nested `customer.firstName + lastName`. Do NOT bypass it by reading `o.customerName` directly.
+  1557→
+  1558→### Things NOT to Remove
+  1559→
+  1560→- **Returns and Refunds tabs** — Required business workflows.
+  1561→- **Product History tab** — Required for stock audit trail.
+  1562→- **Customer risk system** — Required for order risk enforcement.
+  1563→- **Quick Stock Update** — Required for bulk stock adjustments.
+  1564→- **Dead ERP tables in schema** — Supplier, PurchaseOrder, StockTransfer tables exist in the schema but have no UI. Do NOT delete them from the schema — they're kept for API compatibility and potential future use.
+  1565→- **The `.gitignore` entries for `*.db`, `.env*`, `backup-*.json`** — These prevent secrets from being committed.
+  1566→
+  1567→### Known Assumptions
+  1568→
+  1569→1. **Single currency (KWD)** — All prices are in Kuwaiti Dinar with 3 decimal places. No multi-currency support.
+  1570→2. **No VAT/Tax** — Kuwait has no VAT. The tax field exists but defaults to 0.
+  1571→3. **Two stock locations only** — Showroom + Basement. No multi-warehouse.
+  1572→4. **No real-time inventory** — Stock is updated synchronously on order creation/cancellation. No reservation system.
+  1573→5. **No payment gateway** — Payment status is manual (staff marks as paid/unpaid).
+  1574→6. **No email notifications** — Notifications table exists but no email sending.
+  1575→7. **English + Arabic only** — No multi-language system beyond the two description fields.
+  1576→
+  1577→### Known Limitations
+  1578→
+  1579→1. **SQLite concurrency** — SQLite handles one writer at a time. Under heavy concurrent load, writes may fail. Migrate to PostgreSQL for production.
+  1580→2. **No rate limiting on login** — The `rate-limit.ts` helper exists but is not applied to the login endpoint.
+  1581→3. **No session expiry** — Sessions don't expire automatically.
+  1582→4. **No automated backups** — Database backup is manual.
+  1583→5. **Mobile table overflow** — Tables require horizontal scroll on mobile (< 640px).
+  1584→6. **No build verification** — Only `bun run dev` has been tested. `bun run build` has not been verified.
+  1585→
+  1586→### Future Roadmap
+  1587→
+  1588→1. **PostgreSQL migration** — Change DATABASE_URL, run db:push
+  1589→2. **Rate limiting on auth** — Apply existing rate-limit.ts to login
+  1590→3. **Session expiry** — Add TTL to session cookie
+  1591→4. **Email notifications** — Wire up the Notification model with an email service
+  1592→5. **Mobile responsive tables** — Card layout for mobile
+  1593→6. **ERP integration** — Webhook endpoint for ERP to push stock updates
+  1594→7. **Multi-currency** — Add currency field to Product + exchange rate table
+  1595→8. **Advanced reporting** — Sales analytics, inventory turnover, customer lifetime value
+  1596→
+  1597→---
+  1598→
+  1599→*End of Master Project Recovery Package. This document is the single source of truth for rebuilding PIM Studio from scratch. Every feature, every workflow, every calculation, every business rule, every API, every database relationship, and every bug fix is documented here.*
+  1600→

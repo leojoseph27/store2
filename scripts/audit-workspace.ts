@@ -119,6 +119,64 @@ async function main() {
   check('listRefunds in api-client', apiClient.includes('listRefunds'))
   check('issueRefund in api-client', apiClient.includes('issueRefund'))
 
+  // 11. Business Simulation regression checks
+  // These protect the three fixes applied during the Full Business Process Simulation:
+  //   (a) Return validation must be scoped to the current order (never a global OR).
+  //   (b) Return number generation must support >= 20 retry attempts.
+  //   (c) Refund number generation must support >= 20 retry attempts.
+  // The audit FAILS if any of these regress.
+  console.log('\n--- Business Simulation Regression Checks ---')
+  const returnsRoute = readFile('src/app/api/returns/route.ts')
+  const refundsRoute = readFile('src/app/api/refunds/route.ts')
+
+  // (a) Return validation query structure.
+  // The fixed query is always scoped via `return: { orderId: order.id, status: ... }`.
+  // The buggy version used an unscoped `OR: [ { orderItemId: it.orderItemId }, ... ]`
+  // where `orderItemId` was undefined, causing Prisma to match ALL orders.
+  check(
+    'Return validation scoped to current order (orderId: order.id present)',
+    returnsRoute.includes('return: { orderId: order.id'),
+    'priorReturned aggregate must scope to return.orderId = order.id',
+  )
+  check(
+    'Return validation has no unscoped OR array (global query regression)',
+    !returnsRoute.includes('OR: ['),
+    'unscoped OR in returns route would match returns from ALL orders',
+  )
+
+  // (b) + (c) Retry counts.
+  // Extracts the loop bound from `for (let attempt = 0; attempt < N; attempt++)`
+  // (also handles `attempt <= N`). Returns the number of attempts, or null if not found.
+  function extractRetryAttempts(src: string): number | null {
+    const lt = src.match(/attempt\s*<\s*(\d+)/)
+    if (lt) return parseInt(lt[1], 10)
+    const lte = src.match(/attempt\s*<=\s*(\d+)/)
+    if (lte) return parseInt(lte[1], 10) + 1
+    return null
+  }
+  const returnAttempts = extractRetryAttempts(returnsRoute)
+  const refundAttempts = extractRetryAttempts(refundsRoute)
+  check(
+    'Return number retry loop found',
+    returnAttempts !== null,
+    returnAttempts === null ? 'no `attempt < N` loop detected in returns route' : undefined,
+  )
+  check(
+    'Return number retry count >= 20',
+    returnAttempts !== null && returnAttempts >= 20,
+    returnAttempts !== null ? `found ${returnAttempts} attempts` : undefined,
+  )
+  check(
+    'Refund number retry loop found',
+    refundAttempts !== null,
+    refundAttempts === null ? 'no `attempt < N` loop detected in refunds route' : undefined,
+  )
+  check(
+    'Refund number retry count >= 20',
+    refundAttempts !== null && refundAttempts >= 20,
+    refundAttempts !== null ? `found ${refundAttempts} attempts` : undefined,
+  )
+
   // Summary
   console.log('\n=== AUDIT SUMMARY ===')
   console.log(`Passed: ${passed}`)

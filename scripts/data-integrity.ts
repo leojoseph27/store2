@@ -149,6 +149,111 @@ async function main() {
   console.log(`  Stock mismatches: ${stockMismatches}\n`)
   totalIssues += stockMismatches
 
+  // ===== Business Simulation Integrity Checks =====
+  // These audits protect the three fixes from the Full Business Process Simulation at the
+  // data level. The source-level (static) checks live in scripts/audit-workspace.ts.
+  console.log('--- Return Validation (per order item) ---')
+  // For each order item, the sum of returned quantities across NON-rejected returns for
+  // THIS order must not exceed the original ordered quantity. This is the runtime
+  // counterpart of the scoping fix — a global query would over-count and either block
+  // legitimate returns OR (if validation were removed) allow over-returns in the data.
+  let returnValidationIssues = 0
+  for (const o of orders) {
+    for (const oi of o.items) {
+      // Returns referencing this line item by orderItemId (preferred match).
+      const byItemId = await db.returnItem.aggregate({
+        _sum: { quantity: true },
+        where: {
+          return: { orderId: o.id, status: { not: 'rejected' } },
+          orderItemId: oi.id,
+        },
+      })
+      // Returns referencing this line item by productId only (orderItemId is null),
+      // still scoped to THIS order so we never count another order's returns.
+      const byProductId = oi.productId
+        ? await db.returnItem.aggregate({
+            _sum: { quantity: true },
+            where: {
+              return: { orderId: o.id, status: { not: 'rejected' } },
+              orderItemId: null,
+              productId: oi.productId,
+            },
+          })
+        : null
+      const returned = (byItemId._sum.quantity ?? 0) + (byProductId?._sum.quantity ?? 0)
+      if (returned > oi.quantity) {
+        console.log(`  [RETURN-VALIDATION] ${o.orderNumber} item ${oi.id}: returned ${returned} > ordered ${oi.quantity}`)
+        returnValidationIssues++
+      }
+    }
+  }
+  console.log(`  Return validation issues: ${returnValidationIssues}\n`)
+  totalIssues += returnValidationIssues
+
+  console.log('--- Refund Validation (amount vs order total) ---')
+  let refundValidationIssues = 0
+  // Per-refund: amount must be > 0 and <= the parent order's grandTotal.
+  for (const r of refunds) {
+    if (r.amount <= 0) {
+      console.log(`  [REFUND-VALIDATION] ${r.refundNumber}: amount ${r.amount} <= 0`)
+      refundValidationIssues++
+    }
+    if (r.order && r.amount > r.order.grandTotal) {
+      console.log(`  [REFUND-VALIDATION] ${r.refundNumber}: amount ${r.amount} > order grandTotal ${r.order.grandTotal}`)
+      refundValidationIssues++
+    }
+  }
+  // Per-order: the sum of non-rejected refunds must not exceed the order grandTotal.
+  const refundsByOrder = new Map<string, number>()
+  for (const r of refunds) {
+    if (r.status === 'rejected' || !r.orderId) continue
+    refundsByOrder.set(r.orderId, (refundsByOrder.get(r.orderId) ?? 0) + r.amount)
+  }
+  for (const [orderId, sum] of refundsByOrder) {
+    const order = orders.find((o) => o.id === orderId)
+    if (order && sum > order.grandTotal + 0.01) {
+      console.log(`  [REFUND-VALIDATION] ${order.orderNumber}: total refunded ${sum.toFixed(3)} > grandTotal ${order.grandTotal}`)
+      refundValidationIssues++
+    }
+  }
+  console.log(`  Refund validation issues: ${refundValidationIssues}\n`)
+  totalIssues += refundValidationIssues
+
+  console.log('--- Duplicate Return Numbers ---')
+  // returnNumber has a unique constraint, but this audit catches any DB-level violation
+  // (e.g. constraint accidentally dropped) and confirms the retry generator never
+  // produced a collision that slipped through.
+  let duplicateReturnNumbers = 0
+  const allReturnNumbers = await db.return.findMany({ select: { returnNumber: true } })
+  const returnNumberFreq = new Map<string, number>()
+  for (const r of allReturnNumbers) {
+    returnNumberFreq.set(r.returnNumber, (returnNumberFreq.get(r.returnNumber) ?? 0) + 1)
+  }
+  for (const [num, count] of returnNumberFreq) {
+    if (count > 1) {
+      console.log(`  [DUP-RETURN-NUMBER] ${num}: ${count} occurrences`)
+      duplicateReturnNumbers++
+    }
+  }
+  console.log(`  Duplicate return numbers: ${duplicateReturnNumbers}\n`)
+  totalIssues += duplicateReturnNumbers
+
+  console.log('--- Duplicate Refund Numbers ---')
+  let duplicateRefundNumbers = 0
+  const allRefundNumbers = await db.refund.findMany({ select: { refundNumber: true } })
+  const refundNumberFreq = new Map<string, number>()
+  for (const r of allRefundNumbers) {
+    refundNumberFreq.set(r.refundNumber, (refundNumberFreq.get(r.refundNumber) ?? 0) + 1)
+  }
+  for (const [num, count] of refundNumberFreq) {
+    if (count > 1) {
+      console.log(`  [DUP-REFUND-NUMBER] ${num}: ${count} occurrences`)
+      duplicateRefundNumbers++
+    }
+  }
+  console.log(`  Duplicate refund numbers: ${duplicateRefundNumbers}\n`)
+  totalIssues += duplicateRefundNumbers
+
   // ===== Summary =====
   console.log('=== SUMMARY ===')
   console.log(`Products:  ${products.length} total, ${productIssues} issues`)
@@ -158,6 +263,10 @@ async function main() {
   console.log(`Returns:   ${returns.length} total, ${returnIssues} issues`)
   console.log(`Refunds:   ${refunds.length} total, ${refundIssues} issues`)
   console.log(`Stock:     ${stockMismatches} mismatches`)
+  console.log(`Return validation:   ${returnValidationIssues} issues`)
+  console.log(`Refund validation:   ${refundValidationIssues} issues`)
+  console.log(`Duplicate return #:  ${duplicateReturnNumbers}`)
+  console.log(`Duplicate refund #:  ${duplicateRefundNumbers}`)
   console.log(`\nTotal issues: ${totalIssues}`)
   if (totalIssues === 0) {
     console.log('✓ ALL DATA INTEGRITY CHECKS PASSED')

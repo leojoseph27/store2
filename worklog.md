@@ -1359,3 +1359,27 @@ Lint: 0 errors, 0 warnings.
 Workspace audit: 43/43 passed.
 Data integrity: 0 issues.
 Dev log: 0 errors (404/500) after browser test.
+
+---
+Task ID: regression-protection-audit
+Agent: main
+Task: Regression Protection Audit — ensure the 3 business simulation fixes (return validation scoping, return retry exhaustion, refund retry exhaustion) cannot silently disappear in a future recovery. Documentation + audit-script coverage only. No features, no refactor, no commit, no push.
+
+Work Log:
+- Read worklog.md tail + SESSION_CHANGES.md + the actual returns/refunds route source to confirm exact root cause, files, and before/after behavior for all 3 fixes.
+- PHASE 1: Appended "Business Simulation Fixes" section to docs/PIM_CHANGELOG.md with root cause / files / behavior-before / behavior-after tables for each of the 3 fixes.
+- PHASE 2: Appended §14 "Business Simulation Fixes (Return/Refund Integrity)" to docs/NON_REGRESSION_RULES.md with 3 explicit RULEs: return validation scoped to same order item; return retry ≥ 20; refund retry ≥ 20.
+- PHASE 3: Added "Business Simulation Regression Checks" section to scripts/audit-workspace.ts (6 new static checks): return validation scoping token present, no unscoped OR array, return retry loop found, return retry ≥ 20, refund retry loop found, refund retry ≥ 20. Added extractRetryAttempts() helper (handles `< N` and `<= N`). Audit FAILs (process.exit 1) if retry < 20 or validation query becomes global.
+- PHASE 4: Added 4 runtime data audits to scripts/data-integrity.ts: Return Validation (per order item, scoped to current order via return.orderId), Refund Validation (per-refund amount > 0 and ≤ grandTotal + per-order sum ≤ grandTotal), Duplicate Return Numbers, Duplicate Refund Numbers. Extended summary block with the 4 new counters.
+- PHASE 5: Added "SECTION 11.5 — CRITICAL BUG FIXES" to docs/MASTER_PROJECT_RECOVERY_PACKAGE.md consolidating 8 fixes (customer name mapping, order total mapping, stock consistency, browser scroll, KPI overflow, return validation, return retry, refund retry) with symptom/fix/files/protection for each.
+- PHASE 6: Ran lint (0 errors), audit-workspace (49/49 passed, was 43/43), data-integrity (0 issues, all 4 new audits 0). Independently verified the retry regex has teeth: `< 20`→pass, `< 5`→fail, `<= 19`→pass(20), `<= 4`→fail(5), no-loop→fail.
+- PHASE 7: Appended SESSION_CHANGES.md Task 5 entry recording this work.
+
+Stage Summary:
+- Documentation updated: PIM_CHANGELOG.md, NON_REGRESSION_RULES.md, MASTER_PROJECT_RECOVERY_PACKAGE.md, SESSION_CHANGES.md.
+- Audit coverage added: audit-workspace.ts 43→49 checks (+6 static regression checks); data-integrity.ts +4 runtime audits.
+- Regression protection status: ACTIVE — the 3 fixes are now protected by both static source checks and runtime data checks. Any reversion (global OR query, retry < 20) causes the audit scripts to FAIL with non-zero exit.
+- Files modified (local only, NOT committed): docs/PIM_CHANGELOG.md, docs/NON_REGRESSION_RULES.md, docs/MASTER_PROJECT_RECOVERY_PACKAGE.md, docs/SESSION_CHANGES.md, scripts/audit-workspace.ts, scripts/data-integrity.ts.
+- No src/ application code touched. No schema/data changes. No git operations.
+- Lint: 0 errors. audit-workspace: 49/49. data-integrity: 0 issues.
+- GitHub Push Status: BLOCKED — awaiting user approval.

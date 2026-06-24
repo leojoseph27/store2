@@ -146,3 +146,40 @@
 - Return creation: ✅ PASS (return created, approved, received, stock restored)
 - Refund creation: ✅ PASS (refund created, approved, issued, method=bank_transfer, audit trail complete)
 - Simulation: 85/100 passed (15 failures were all in Phases 8-9 due to the bug, now fixed)
+
+---
+
+## Date: 2026-06-24 (Task 5)
+
+## Task: Regression Protection Audit — Protect the 3 Business Simulation Fixes
+
+### Objective
+Ensure the three fixes from Task 4 (return validation scoping, return retry exhaustion,
+refund retry exhaustion) cannot silently disappear in a future recovery. Documentation,
+audit-script coverage, and recovery-package updates only — NO feature work, NO refactor,
+NO commit, NO push.
+
+### Files Modified
+- `docs/PIM_CHANGELOG.md` — appended "Business Simulation Fixes" section (root cause, files, before/after for all 3 fixes)
+- `docs/NON_REGRESSION_RULES.md` — appended §14 with 3 explicit RULEs (validation scoping, return retry ≥ 20, refund retry ≥ 20)
+- `scripts/audit-workspace.ts` — added "Business Simulation Regression Checks" section (6 new static checks): return validation scoping token present, no unscoped OR array, return retry loop found, return retry ≥ 20, refund retry loop found, refund retry ≥ 20. Audit FAILs if retry < 20 or validation query becomes global.
+- `scripts/data-integrity.ts` — added 4 runtime data audits: Return Validation (per order item, scoped to current order), Refund Validation (per-refund + per-order sum vs grandTotal), Duplicate Return Numbers, Duplicate Refund Numbers. Summary block extended with the 4 new counters.
+- `docs/MASTER_PROJECT_RECOVERY_PACKAGE.md` — added "SECTION 11.5 — CRITICAL BUG FIXES" consolidating 8 fixes (customer name, order total, stock consistency, browser scroll, KPI overflow, return validation, return retry, refund retry) with symptom/fix/files/protection for each.
+
+### Audit Coverage Added (the protection)
+- Static (audit-workspace.ts): 43 → 49 checks. The 6 new checks verify the SOURCE of each fix.
+- Runtime (data-integrity.ts): +4 audit sections verifying the DATA produced by each fix.
+- The retry-count regex was independently verified to have teeth: `< 20` passes, `< 5` FAILs, `<= 19` (20 attempts) passes, `<= 4` (5 attempts) FAILs, no-loop → FAIL.
+
+### Regression Risk
+- **NONE** — Only documentation and audit scripts were modified. No application code, no schema, no data.
+
+### Test Results
+- Lint: ✅ PASS (0 errors)
+- audit-workspace: ✅ PASS (49/49 — was 43/43, +6 regression checks)
+- data-integrity: ✅ PASS (0 issues — Return validation 0, Refund validation 0, Duplicate return # 0, Duplicate refund # 0)
+
+### Files NOT Modified
+- No source code in `src/` was touched
+- No database records were changed
+- No git commit / push performed (BLOCKED — awaiting user approval)

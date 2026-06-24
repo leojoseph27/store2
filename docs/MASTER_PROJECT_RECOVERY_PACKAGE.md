@@ -970,6 +970,88 @@ customer.totalSpend = SUM(orders.grandTotal WHERE status != 'cancelled')
 
 ---
 
+## SECTION 11.5 — CRITICAL BUG FIXES
+
+> This is the consolidated quick-reference of the highest-impact fixes that MUST survive any
+> recovery. Each entry lists the symptom, the one-line fix, and the file(s) that carry the fix.
+> Full root-cause analysis is in SECTION 11 (BUG HISTORY). These fixes are protected by
+> `docs/NON_REGRESSION_RULES.md` and verified by `scripts/audit-workspace.ts` (static) and
+> `scripts/data-integrity.ts` (runtime). If any of these regresses, the audit scripts FAIL.
+
+### 1. Customer Name Mapping Fix
+
+| Field | Details |
+|-------|---------|
+| **Symptom** | Orders/Customers tables showed blank customer names |
+| **Fix** | Always render customer names via the `customerDisplayName(o)` helper (falls back to nested `customer.firstName + lastName`); never read the flat `o.customerName` directly |
+| **Files** | `src/components/pim/ecommerce-view.tsx`, `src/components/pim/global-search.tsx` |
+| **Protection** | Non-regression rule §2/§6; `customerDisplayName()` listed in "Things NOT to Refactor" |
+
+### 2. Order Total Mapping Fix
+
+| Field | Details |
+|-------|---------|
+| **Symptom** | Orders table showed "—" instead of the order total |
+| **Fix** | Read `o.grandTotal` (the API field), not `o.total`; use `o.grandTotal ?? o.total` for safety |
+| **Files** | `src/components/pim/ecommerce-view.tsx` |
+| **Protection** | `scripts/data-integrity.ts` — Order total math check (`subtotal + tax + shipping - discount == grandTotal`) |
+
+### 3. Stock Consistency Fix
+
+| Field | Details |
+|-------|---------|
+| **Symptom** | `totalWarehouses` ≠ `shuwaikhShowroom + shuwaikhBasement` for some products |
+| **Fix** | Always write all 3 stock columns atomically; `totalWarehouses = shuwaikhShowroom + shuwaikhBasement` is recomputed and verified |
+| **Files** | `src/app/api/inventory/*`, `src/app/api/orders/*`, `src/app/api/returns/*` (every stock-mutating route) |
+| **Protection** | Non-regression rule §5; `scripts/data-integrity.ts` — Stock Consistency + VariantInventory cross-check |
+
+### 4. Browser Scroll Fix
+
+| Field | Details |
+|-------|---------|
+| **Symptom** | Browser itself scrolled into white space below the app shell |
+| **Fix** | `html, body { overflow: hidden; height: 100% }` + `<main>` has `position: relative` + `overflow-y: auto` (single scroll container) |
+| **Files** | `src/app/globals.css`, `src/app/page.tsx` |
+| **Protection** | Non-regression rule §4; `scripts/audit-workspace.ts` — Scroll Fixes section |
+
+### 5. KPI Overflow Fix
+
+| Field | Details |
+|-------|---------|
+| **Symptom** | KWD currency values overflowed KPI cards on narrow viewports |
+| **Fix** | `CurrencyValue` component with CSS container queries (`cqi` units), `min-w-0`, `overflow-hidden`, responsive font via `clamp()`. KWD prefix on line 1, amount on line 2 |
+| **Files** | `src/components/pim/currency-value.tsx`, `src/components/pim/ecommerce-view.tsx`, `src/components/pim/inventory-view.tsx` |
+| **Protection** | Non-regression rule §10; `scripts/audit-workspace.ts` — KPI Fixes section |
+
+### 6. Return Validation Fix (Business Simulation)
+
+| Field | Details |
+|-------|---------|
+| **Symptom** | New returns on never-returned orders were rejected with "already returned N" where N was summed from OTHER orders |
+| **Fix** | The `priorReturned` aggregate query is ALWAYS scoped to `return: { orderId: order.id, status: { not: 'rejected' } }` and matches by `orderItemId` OR `productId` — never via an unscoped `OR` that includes `{ orderItemId: undefined }` (Prisma treats `undefined` as "match any") |
+| **Files** | `src/app/api/returns/route.ts` |
+| **Protection** | Non-regression rule §14; `scripts/audit-workspace.ts` — "Return validation scoped to current order" + "no unscoped OR array"; `scripts/data-integrity.ts` — Return Validation (per order item) audit |
+
+### 7. Return Retry Fix (Business Simulation)
+
+| Field | Details |
+|-------|---------|
+| **Symptom** | Return creation failed with "Failed to generate a unique return number" after > 5 same-day returns existed |
+| **Fix** | `RET-YYYYMMDD-XXXX` generation loop bound raised from `attempt < 5` to `attempt < 20` |
+| **Files** | `src/app/api/returns/route.ts` |
+| **Protection** | Non-regression rule §14; `scripts/audit-workspace.ts` — "Return number retry count >= 20" (FAILs if < 20); `scripts/data-integrity.ts` — Duplicate Return Numbers audit |
+
+### 8. Refund Retry Fix (Business Simulation)
+
+| Field | Details |
+|-------|---------|
+| **Symptom** | Refund creation failed with "Failed to generate a unique refund number" after > 5 same-day refunds existed |
+| **Fix** | `REF-YYYYMMDD-XXXX` generation loop bound raised from `attempt < 5` to `attempt < 20` |
+| **Files** | `src/app/api/refunds/route.ts` |
+| **Protection** | Non-regression rule §14; `scripts/audit-workspace.ts` — "Refund number retry count >= 20" (FAILs if < 20); `scripts/data-integrity.ts` — Duplicate Refund Numbers audit + Refund Validation audit |
+
+---
+
 ## SECTION 12 — BUSINESS RULES
 
 ### Product Visibility on Website
