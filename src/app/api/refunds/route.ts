@@ -143,7 +143,7 @@ export async function POST(req: NextRequest) {
     `REF-${yyyymmdd}-${String(seq).padStart(4, '0')}`
 
   let refundNumber = generateRefundNumber(todaysCount + 1)
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 20; attempt++) {
     try {
       const created = await db.refund.create({
         data: {

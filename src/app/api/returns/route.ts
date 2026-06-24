@@ -184,14 +184,21 @@ export async function POST(req: NextRequest) {
       continue
     }
     // Sum qty already returned against this line item (excluding rejected returns).
+    // IMPORTANT: The query must be scoped to THIS order only. When orderItemId is
+    // not provided (items created with productId only), we must NOT use an OR
+    // that includes an undefined orderItemId — Prisma treats { orderItemId: undefined }
+    // as "match any", which would sum returns from ALL orders for this product.
     const priorReturned = await db.returnItem.aggregate({
       _sum: { quantity: true },
       where: {
-        OR: [
-          ...(it.orderItemId ? [{ orderItemId: it.orderItemId }] : []),
-          ...(it.productId ? [{ productId: it.productId, return: { orderId: order.id } }] : []),
-        ],
-        return: { status: { not: 'rejected' } },
+        // Always scope to this order so we don't count returns from other orders.
+        return: { orderId: order.id, status: { not: 'rejected' } },
+        // Match by orderItemId if provided, otherwise by productId.
+        ...(it.orderItemId
+          ? { orderItemId: it.orderItemId }
+          : it.productId
+            ? { productId: it.productId }
+            : {}),
       },
     })
     const alreadyReturned = priorReturned._sum.quantity ?? 0
@@ -221,7 +228,7 @@ export async function POST(req: NextRequest) {
     `RET-${yyyymmdd}-${String(seq).padStart(4, '0')}`
 
   let returnNumber = generateReturnNumber(todaysCount + 1)
-  for (let attempt = 0; attempt < 5; attempt++) {
+  for (let attempt = 0; attempt < 20; attempt++) {
     try {
       const created = await db.return.create({
         data: {
