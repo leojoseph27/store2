@@ -1,0 +1,844 @@
+     1→'use client'
+     2→
+     3→import { useEffect, useState, useCallback, useMemo } from 'react'
+     4→import {
+     5→  Warehouse as WarehouseIcon,
+     6→  ClipboardList,
+     7→  TrendingUp,
+     8→  AlertTriangle,
+     9→  PackageX,
+    10→  Plus,
+    11→  Loader2,
+    12→  RefreshCw,
+    13→  ArrowRight,
+    14→  ArrowDownToLine,
+    15→  ArrowUpFromLine,
+    16→  Trash2,
+    17→  Package,
+    18→  Minus,
+    19→  CheckCircle2,
+    20→  Clock,
+    21→} from 'lucide-react'
+    22→import { toast } from 'sonner'
+    23→import {
+    24→  api,
+    25→  ApiError,
+    26→  type InventoryDashboard,
+    27→  type InventoryTransaction,
+    28→  type Product,
+    29→  type Warehouse,
+    30→} from '@/lib/api-client'
+    31→import { useApp } from '@/lib/store'
+    32→import { QuickStockUpdate } from '@/components/pim/quick-stock-update'
+    33→import { ProductSearchPopover } from '@/components/pim/product-search-popover'
+    34→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+    35→import { Button } from '@/components/ui/button'
+    36→import { Input } from '@/components/ui/input'
+    37→import { Textarea } from '@/components/ui/textarea'
+    38→import { Label } from '@/components/ui/label'
+    39→import { Badge } from '@/components/ui/badge'
+    40→import { Skeleton } from '@/components/ui/skeleton'
+    41→import {
+    42→  Select,
+    43→  SelectContent,
+    44→  SelectItem,
+    45→  SelectTrigger,
+    46→  SelectValue,
+    47→} from '@/components/ui/select'
+    48→import {
+    49→  Dialog,
+    50→  DialogContent,
+    51→  DialogDescription,
+    52→  DialogFooter,
+    53→  DialogHeader,
+    54→  DialogTitle,
+    55→} from '@/components/ui/dialog'
+    56→import {
+    57→  Tabs,
+    58→  TabsContent,
+    59→  TabsList,
+    60→  TabsTrigger,
+    61→} from '@/components/ui/tabs'
+    62→import {
+    63→  Table,
+    64→  TableBody,
+    65→  TableCell,
+    66→  TableHead,
+    67→  TableHeader,
+    68→  TableRow,
+    69→} from '@/components/ui/table'
+    70→import { formatPrice, formatNumber, formatRelative } from '@/lib/format'
+    71→import { CurrencyValue } from '@/components/pim/currency-value'
+    72→import { cn } from '@/lib/utils'
+    73→
+    74→// Ledger transaction types → badge tone.  Same palette idea as transfer status.
+    75→const TX_TYPE_TONE: Record<string, string> = {
+    76→  'stock-in': 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+    77→  'stock-out': 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+    78→  transfer: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+    79→  adjustment: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+    80→  return: 'bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300',
+    81→  damage: 'bg-fuchsia-100 text-fuchsia-700 dark:bg-fuchsia-950 dark:text-fuchsia-300',
+    82→}
+    83→
+    84→export function InventoryView() {
+    85→  const [dashboard, setDashboard] = useState<InventoryDashboard | null>(null)
+    86→  const [loading, setLoading] = useState(true)
+    87→  const [tab, setTab] = useState('stock')
+    88→  // Bump this counter to refresh dashboard + tab data after any mutation.
+    89→  const [refreshKey, setRefreshKey] = useState(0)
+    90→  const bump = useCallback(() => setRefreshKey((k) => k + 1), [])
+    91→
+    92→  const fetchDashboard = useCallback(async () => {
+    93→    setLoading(true)
+    94→    try {
+    95→      const d = await api.inventoryDashboard()
+    96→      setDashboard(d)
+    97→    } catch (e) {
+    98→      toast.error(e instanceof ApiError ? e.message : 'Failed to load inventory dashboard')
+    99→    } finally {
+   100→      setLoading(false)
+   101→    }
+   102→  }, [])
+   103→
+   104→  useEffect(() => {
+   105→    fetchDashboard()
+   106→  }, [fetchDashboard, refreshKey])
+   107→
+   108→  return (
+   109→    <div className="mx-auto w-full max-w-7xl space-y-5">
+   110→      {/* Header row */}
+   111→      <div className="flex items-center justify-between">
+   112→        <div>
+   113→          <h2 className="text-lg font-semibold tracking-tight">Inventory Operations</h2>
+   114→          <p className="text-sm text-muted-foreground">
+   115→            Stock ledger, warehouse transfers, adjustments and valuation.
+   116→          </p>
+   117→        </div>
+   118→        <Button variant="outline" size="sm" className="gap-1.5" onClick={bump} disabled={loading}>
+   119→          <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+   120→          Refresh
+   121→        </Button>
+   122→      </div>
+   123→
+   124→      {/* Stat cards — 2 cols on mobile/tablet, 4 cols on extra-large screens.
+   125→          Using 2 cols up to xl keeps currency values readable (a 4-col layout
+   126→          at 1024px gives only ~171px per card, which clips large KWD amounts
+   127→          like 9,999,999.999). */}
+   128→      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+   129→        <StatCard
+   130→          label="Inventory Value"
+   131→          value={dashboard ? dashboard.totalValue : undefined}
+   132→          loading={loading}
+   133→          icon={TrendingUp}
+   134→          tone="emerald"
+   135→          isCurrency
+   136→        />
+   137→        <StatCard
+   138→          label="Total Units"
+   139→          value={dashboard ? formatNumber(dashboard.totalUnits) : undefined}
+   140→          loading={loading}
+   141→          icon={Package}
+   142→          tone="sky"
+   143→        />
+   144→        <StatCard
+   145→          label="Low Stock"
+   146→          value={dashboard?.lowStockCount}
+   147→          loading={loading}
+   148→          icon={AlertTriangle}
+   149→          tone="amber"
+   150→        />
+   151→        <StatCard
+   152→          label="Out of Stock"
+   153→          value={dashboard?.outOfStockCount}
+   154→          loading={loading}
+   155→          icon={PackageX}
+   156→          tone="rose"
+   157→        />
+   158→      </div>
+   159→
+   160→      {/* Stock by warehouse */}
+   161→      <WarehouseBreakdown dashboard={dashboard} loading={loading} />
+   162→
+   163→      {/* Top stocked products */}
+   164→      <TopStocked dashboard={dashboard} loading={loading} />
+   165→
+   166→      {/* Tabs: Stock Ledger / Stock Movements / Quick Stock Update */}
+   167→      <Tabs value={tab} onValueChange={setTab}>
+   168→        <TabsList className="flex-wrap">
+   169→          <TabsTrigger value="stock" className="gap-1.5">
+   170→            <ClipboardList className="h-4 w-4" />
+   171→            Stock Ledger
+   172→          </TabsTrigger>
+   173→          <TabsTrigger value="adjustments" className="gap-1.5">
+   174→            <TrendingUp className="h-4 w-4" />
+   175→            Stock Movements
+   176→          </TabsTrigger>
+   177→          <TabsTrigger value="quick-stock" className="gap-1.5">
+   178→            <WarehouseIcon className="h-4 w-4" />
+   179→            Quick Stock Update
+   180→          </TabsTrigger>
+   181→        </TabsList>
+   182→        <TabsContent value="stock">
+   183→          <LedgerTab refreshKey={refreshKey} />
+   184→        </TabsContent>
+   185→        <TabsContent value="adjustments">
+   186→          <AdjustmentsTab onChanged={bump} />
+   187→        </TabsContent>
+   188→        <TabsContent value="quick-stock">
+   189→          <QuickStockUpdate />
+   190→        </TabsContent>
+   191→      </Tabs>
+   192→    </div>
+   193→  )
+   194→}
+   195→
+   196→// ---------------------------------------------------------------------------
+   197→// Stat cards
+   198→// ---------------------------------------------------------------------------
+   199→
+   200→function StatCard({
+   201→  label,
+   202→  value,
+   203→  loading,
+   204→  icon: Icon,
+   205→  tone,
+   206→  hint,
+   207→  isCurrency,
+   208→}: {
+   209→  label: string
+   210→  value: number | string | undefined
+   211→  loading: boolean
+   212→  icon: React.ComponentType<{ className?: string }>
+   213→  tone: 'slate' | 'emerald' | 'sky' | 'amber' | 'rose'
+   214→  hint?: string
+   215→  isCurrency?: boolean
+   216→}) {
+   217→  const tones: Record<string, string> = {
+   218→    slate: 'bg-slate-50 text-slate-600 dark:bg-slate-950 dark:text-slate-400',
+   219→    emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400',
+   220→    sky: 'bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-400',
+   221→    amber: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400',
+   222→    rose: 'bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400',
+   223→  }
+   224→  return (
+   225→    // container-type: inline-size lets CurrencyValue use cqi units so the
+   226→    // amount font shrinks on narrow cards without overflowing or clipping.
+   227→    <Card className="relative [container-type:inline-size]">
+   228→      <CardContent className="flex min-w-0 items-center gap-3 p-4">
+   229→        <div className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-md', tones[tone])}>
+   230→          <Icon className="h-5 w-5" />
+   231→        </div>
+   232→        <div className="min-w-0 flex-1">
+   233→          {loading ? (
+   234→            <Skeleton className="h-6 w-24" />
+   235→          ) : isCurrency ? (
+   236→            <CurrencyValue value={value as number} variant="kpi" />
+   237→          ) : (
+   238→            <p className="text-xl font-semibold tabular-nums leading-tight">{value}</p>
+   239→          )}
+   240→          <p className="truncate text-xs text-muted-foreground">
+   241→            {label}
+   242→            {hint ? <span className="ml-1 opacity-70">({hint})</span> : null}
+   243→          </p>
+   244→        </div>
+   245→      </CardContent>
+   246→    </Card>
+   247→  )
+   248→}
+   249→
+   250→function MiniStat({
+   251→  label,
+   252→  value,
+   253→  loading,
+   254→  icon: Icon,
+   255→}: {
+   256→  label: string
+   257→  value: number | undefined
+   258→  loading: boolean
+   259→  icon: React.ComponentType<{ className?: string }>
+   260→}) {
+   261→  return (
+   262→    <Card>
+   263→      <CardContent className="flex items-center gap-2.5 p-3">
+   264→        <Icon className="h-4 w-4 text-muted-foreground" />
+   265→        <div>
+   266→          {loading ? (
+   267→            <Skeleton className="h-5 w-8" />
+   268→          ) : (
+   269→            <p className="text-lg font-semibold tabular-nums leading-none">{value ?? 0}</p>
+   270→          )}
+   271→          <p className="text-[11px] text-muted-foreground">{label}</p>
+   272→        </div>
+   273→      </CardContent>
+   274→    </Card>
+   275→  )
+   276→}
+   277→
+   278→// ---------------------------------------------------------------------------
+   279→// Stock by warehouse breakdown
+   280→// ---------------------------------------------------------------------------
+   281→
+   282→function WarehouseBreakdown({
+   283→  dashboard,
+   284→  loading,
+   285→}: {
+   286→  dashboard: InventoryDashboard | null
+   287→  loading: boolean
+   288→}) {
+   289→  const rows = dashboard?.byWarehouse ?? []
+   290→  const maxUnits = useMemo(() => Math.max(1, ...rows.map((r) => r.units)), [rows])
+   291→
+   292→  return (
+   293→    <Card>
+   294→      <CardHeader className="pb-3">
+   295→        <CardTitle className="flex items-center gap-2 text-base">
+   296→          <WarehouseIcon className="h-4 w-4 text-muted-foreground" />
+   297→          Stock by Warehouse
+   298→        </CardTitle>
+   299→        <CardDescription className="text-xs">
+   300→          Units on hand and valuation per warehouse location.
+   301→        </CardDescription>
+   302→      </CardHeader>
+   303→      <CardContent className="space-y-3">
+   304→        {loading ? (
+   305→          Array.from({ length: 3 }).map((_, i) => (
+   306→            <Skeleton key={i} className="h-10 w-full" />
+   307→          ))
+   308→        ) : rows.length === 0 ? (
+   309→          <p className="py-6 text-center text-sm text-muted-foreground">
+   310→            No stock recorded at any warehouse yet.
+   311→          </p>
+   312→        ) : (
+   313→          rows.map((w) => {
+   314→            const pct = Math.max(2, Math.round((w.units / maxUnits) * 100))
+   315→            return (
+   316→              <div key={w.id} className="space-y-1">
+   317→                <div className="flex items-center justify-between text-sm">
+   318→                  <div className="flex items-center gap-2">
+   319→                    <span className="font-medium">{w.name}</span>
+   320→                    <Badge variant="outline" className="font-mono text-[10px]">
+   321→                      {w.code}
+   322→                    </Badge>
+   323→                  </div>
+   324→                  <div className="flex items-center gap-3 tabular-nums">
+   325→                    <span className="text-muted-foreground">{formatNumber(w.units)} units</span>
+   326→                    <span className="font-medium">{formatPrice(w.value)}</span>
+   327→                  </div>
+   328→                </div>
+   329→                <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+   330→                  <div
+   331→                    className="h-full rounded-full bg-primary/70 transition-all"
+   332→                    style={{ width: `${pct}%` }}
+   333→                  />
+   334→                </div>
+   335→              </div>
+   336→            )
+   337→          })
+   338→        )}
+   339→      </CardContent>
+   340→    </Card>
+   341→  )
+   342→}
+   343→
+   344→// ---------------------------------------------------------------------------
+   345→// Top stocked products
+   346→// ---------------------------------------------------------------------------
+   347→
+   348→function TopStocked({
+   349→  dashboard,
+   350→  loading,
+   351→}: {
+   352→  dashboard: InventoryDashboard | null
+   353→  loading: boolean
+   354→}) {
+   355→  const rows = dashboard?.topStocked ?? []
+   356→  return (
+   357→    <Card>
+   358→      <CardHeader className="pb-3">
+   359→        <CardTitle className="flex items-center gap-2 text-base">
+   360→          <Package className="h-4 w-4 text-muted-foreground" />
+   361→          Top Stocked Products
+   362→        </CardTitle>
+   363→      </CardHeader>
+   364→      <CardContent>
+   365→        {loading ? (
+   366→          <div className="space-y-2">
+   367→            {Array.from({ length: 3 }).map((_, i) => (
+   368→              <Skeleton key={i} className="h-8 w-full" />
+   369→            ))}
+   370→          </div>
+   371→        ) : rows.length === 0 ? (
+   372→          <p className="py-6 text-center text-sm text-muted-foreground">
+   373→            No stock-on-hand recorded yet.
+   374→          </p>
+   375→        ) : (
+   376→          <Table>
+   377→            <TableHeader>
+   378→              <TableRow className="bg-muted/40">
+   379→                <TableHead>Product</TableHead>
+   380→                <TableHead className="text-right">Units</TableHead>
+   381→                <TableHead className="text-right">Value (KWD)</TableHead>
+   382→              </TableRow>
+   383→            </TableHeader>
+   384→            <TableBody>
+   385→              {rows.map((p) => (
+   386→                <TableRow key={p.productId}>
+   387→                  <TableCell className="max-w-[420px] truncate font-medium">
+   388→                    {p.productName}
+   389→                  </TableCell>
+   390→                  <TableCell className="text-right tabular-nums">
+   391→                    {formatNumber(p.totalUnits)}
+   392→                  </TableCell>
+   393→                  <TableCell className="text-right tabular-nums">
+   394→                    {formatPrice(p.value)}
+   395→                  </TableCell>
+   396→                </TableRow>
+   397→              ))}
+   398→            </TableBody>
+   399→          </Table>
+   400→        )}
+   401→      </CardContent>
+   402→    </Card>
+   403→  )
+   404→}
+   405→
+   406→// ---------------------------------------------------------------------------
+   407→// Ledger tab — recent transactions table with filters + pagination
+   408→// ---------------------------------------------------------------------------
+   409→
+   410→function LedgerTab({ refreshKey }: { refreshKey: number }) {
+   411→  const [rows, setRows] = useState<InventoryTransaction[]>([])
+   412→  const [total, setTotal] = useState(0)
+   413→  const [loading, setLoading] = useState(true)
+   414→  const [page, setPage] = useState(1)
+   415→  const [typeFilter, setTypeFilter] = useState<string>('all')
+   416→  const [warehouseFilter, setWarehouseFilter] = useState<string>('all')
+   417→  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+   418→  const pageSize = 25
+   419→
+   420→  useEffect(() => {
+   421→    api.listWarehouses(true).then((r) => setWarehouses(r.data)).catch(() => undefined)
+   422→  }, [])
+   423→
+   424→  useEffect(() => {
+   425→    let cancelled = false
+   426→    const run = async () => {
+   427→      setLoading(true)
+   428→      try {
+   429→        const res = await api.listInventoryTransactions({
+   430→          page,
+   431→          pageSize,
+   432→          type: typeFilter === 'all' ? undefined : typeFilter,
+   433→          warehouseId: warehouseFilter === 'all' ? undefined : warehouseFilter,
+   434→        })
+   435→        if (cancelled) return
+   436→        setRows(res.data)
+   437→        setTotal(res.total)
+   438→      } catch (e) {
+   439→        if (!cancelled) {
+   440→          toast.error(e instanceof ApiError ? e.message : 'Failed to load ledger')
+   441→        }
+   442→      } finally {
+   443→        if (!cancelled) setLoading(false)
+   444→      }
+   445→    }
+   446→    run()
+   447→    return () => {
+   448→      cancelled = true
+   449→    }
+   450→  }, [page, typeFilter, warehouseFilter, refreshKey])
+   451→
+   452→  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+   453→
+   454→  return (
+   455→    <Card>
+   456→      <CardHeader className="pb-3">
+   457→        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+   458→          <div>
+   459→            <CardTitle className="text-base">Inventory Ledger</CardTitle>
+   460→            <CardDescription className="text-xs">
+   461→              Immutable audit trail of every stock movement.
+   462→            </CardDescription>
+   463→          </div>
+   464→          <div className="flex flex-wrap items-center gap-2">
+   465→            <Select
+   466→              value={typeFilter}
+   467→              onValueChange={(v) => {
+   468→                setTypeFilter(v)
+   469→                setPage(1)
+   470→              }}
+   471→            >
+   472→              <SelectTrigger className="w-[160px]">
+   473→                <SelectValue placeholder="All types" />
+   474→              </SelectTrigger>
+   475→              <SelectContent>
+   476→                <SelectItem value="all">All types</SelectItem>
+   477→                <SelectItem value="stock-in">Stock-in</SelectItem>
+   478→                <SelectItem value="stock-out">Stock-out</SelectItem>
+   479→                <SelectItem value="transfer">Transfer</SelectItem>
+   480→                <SelectItem value="adjustment">Adjustment</SelectItem>
+   481→                <SelectItem value="return">Return</SelectItem>
+   482→                <SelectItem value="damage">Damage</SelectItem>
+   483→              </SelectContent>
+   484→            </Select>
+   485→            <Select
+   486→              value={warehouseFilter}
+   487→              onValueChange={(v) => {
+   488→                setWarehouseFilter(v)
+   489→                setPage(1)
+   490→              }}
+   491→            >
+   492→              <SelectTrigger className="w-[200px]">
+   493→                <SelectValue placeholder="All warehouses" />
+   494→              </SelectTrigger>
+   495→              <SelectContent>
+   496→                <SelectItem value="all">All warehouses</SelectItem>
+   497→                {warehouses.map((w) => (
+   498→                  <SelectItem key={w.id} value={w.id}>
+   499→                    {w.name}
+   500→                  </SelectItem>
+   501→                ))}
+   502→              </SelectContent>
+   503→            </Select>
+   504→          </div>
+   505→        </div>
+   506→      </CardHeader>
+   507→      <CardContent className="space-y-3">
+   508→        <p className="text-xs text-muted-foreground">
+   509→          {loading ? 'Loading…' : `${total} transaction${total === 1 ? '' : 's'}`}
+   510→        </p>
+   511→        <div className="max-h-[520px] overflow-y-auto rounded-md border">
+   512→          <Table>
+   513→            <TableHeader className="sticky top-0 z-10 bg-card">
+   514→              <TableRow className="bg-muted/40">
+   515→                <TableHead className="w-[140px]">Date</TableHead>
+   516→                <TableHead>Product</TableHead>
+   517→                <TableHead>Warehouse</TableHead>
+   518→                <TableHead>Type</TableHead>
+   519→                <TableHead className="text-right">Qty</TableHead>
+   520→                <TableHead>Reason</TableHead>
+   521→                <TableHead>User</TableHead>
+   522→              </TableRow>
+   523→            </TableHeader>
+   524→            <TableBody>
+   525→              {loading ? (
+   526→                Array.from({ length: 8 }).map((_, i) => (
+   527→                  <TableRow key={i}>
+   528→                    <TableCell colSpan={7}>
+   529→                      <Skeleton className="h-5 w-full" />
+   530→                    </TableCell>
+   531→                  </TableRow>
+   532→                ))
+   533→              ) : rows.length === 0 ? (
+   534→                <TableRow>
+   535→                  <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
+   536→                    No transactions recorded yet.
+   537→                  </TableCell>
+   538→                </TableRow>
+   539→              ) : (
+   540→                rows.map((t) => {
+   541→                  const positive = (t.quantityChanged ?? 0) >= 0
+   542→                  return (
+   543→                    <TableRow key={t.id}>
+   544→                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+   545→                        {formatRelative(t.createdAt)}
+   546→                      </TableCell>
+   547→                      <TableCell className="max-w-[260px]">
+   548→                        <div className="truncate font-medium">
+   549→                          {t.productName ?? '—'}
+   550→                        </div>
+   551→                        {t.variantName ? (
+   552→                          <div className="text-[11px] text-muted-foreground">{t.variantName}</div>
+   553→                        ) : null}
+   554→                      </TableCell>
+   555→                      <TableCell className="whitespace-nowrap text-sm">
+   556→                        {t.warehouseName ?? '—'}
+   557→                      </TableCell>
+   558→                      <TableCell>
+   559→                        <Badge
+   560→                          variant="outline"
+   561→                          className={cn(
+   562→                            'border-transparent text-[10px] font-normal',
+   563→                            TX_TYPE_TONE[t.type] ??
+   564→                              'bg-muted text-muted-foreground',
+   565→                          )}
+   566→                        >
+   567→                          {t.type}
+   568→                        </Badge>
+   569→                      </TableCell>
+   570→                      <TableCell className="whitespace-nowrap text-right font-mono text-xs">
+   571→                        <span className="text-muted-foreground">{t.quantityBefore}</span>
+   572→                        <span className="mx-1 text-muted-foreground">→</span>
+   573→                        <span className="font-semibold">{t.quantityAfter}</span>
+   574→                        <span
+   575→                          className={cn(
+   576→                            'ml-2 inline-block min-w-[42px] rounded px-1 text-[10px]',
+   577→                            positive
+   578→                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+   579→                              : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
+   580→                          )}
+   581→                        >
+   582→                          {positive ? '+' : ''}
+   583→                          {t.quantityChanged}
+   584→                        </span>
+   585→                      </TableCell>
+   586→                      <TableCell className="max-w-[220px] truncate text-sm text-muted-foreground">
+   587→                        {t.reason ?? t.referenceNumber ?? '—'}
+   588→                      </TableCell>
+   589→                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+   590→                        {t.user}
+   591→                      </TableCell>
+   592→                    </TableRow>
+   593→                  )
+   594→                })
+   595→              )}
+   596→            </TableBody>
+   597→          </Table>
+   598→        </div>
+   599→
+   600→        {/* Pagination */}
+   601→        {total > pageSize && (
+   602→          <div className="flex items-center justify-center gap-2 pt-1">
+   603→            <Button
+   604→              variant="outline"
+   605→              size="sm"
+   606→              disabled={page === 1 || loading}
+   607→              onClick={() => setPage((p) => p - 1)}
+   608→            >
+   609→              Previous
+   610→            </Button>
+   611→            <span className="text-sm tabular-nums">
+   612→              {page} / {totalPages}
+   613→            </span>
+   614→            <Button
+   615→              variant="outline"
+   616→              size="sm"
+   617→              disabled={page * pageSize >= total || loading}
+   618→              onClick={() => setPage((p) => p + 1)}
+   619→            >
+   620→              Next
+   621→            </Button>
+   622→          </div>
+   623→        )}
+   624→      </CardContent>
+   625→    </Card>
+   626→  )
+   627→}
+   628→
+   629→// ---------------------------------------------------------------------------
+   630→// Adjustments tab — record a manual adjustment / damage / return
+   631→// ---------------------------------------------------------------------------
+   632→
+   633→
+   634→// ---------------------------------------------------------------------------
+   635→// Adjustments tab — record a manual adjustment / damage / return
+   636→// ---------------------------------------------------------------------------
+   637→
+   638→function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
+   639→  const [warehouses, setWarehouses] = useState<Warehouse[]>([])
+   640→  const [productId, setProductId] = useState('')
+   641→  const [warehouseId, setWarehouseId] = useState('')
+   642→  const [type, setType] = useState<'stock-in' | 'adjustment' | 'damage' | 'return'>('stock-in')
+   643→  const [quantity, setQuantity] = useState('')
+   644→  const [sign, setSign] = useState<1 | -1>(1)
+   645→  const [reason, setReason] = useState('')
+   646→  const [referenceNumber, setReferenceNumber] = useState('')
+   647→  const [notes, setNotes] = useState('')
+   648→  const [saving, setSaving] = useState(false)
+   649→
+   650→  useEffect(() => {
+   651→    api.listWarehouses(true).then((r) => setWarehouses(r.data)).catch(() => undefined)
+   652→  }, [])
+   653→
+   654→  // Pre-fill the sign hint based on type: stock-in/return default to positive,
+   655→  // damage defaults to negative, adjustment leaves the operator's choice.
+   656→  useEffect(() => {
+   657→    if (type === 'damage') setSign(-1)
+   658→    if (type === 'stock-in' || type === 'return') setSign(1)
+   659→  }, [type])
+   660→
+   661→  const qty = Number(quantity)
+   662→  const canSave =
+   663→    productId &&
+   664→    warehouseId &&
+   665→    Number.isFinite(qty) &&
+   666→    qty > 0 &&
+   667→    reason.trim().length > 0 &&
+   668→    !saving
+   669→
+   670→  const handleSave = async () => {
+   671→    if (!canSave) return
+   672→    setSaving(true)
+   673→    try {
+   674→      const res = await api.recordAdjustment({
+   675→        productId,
+   676→        warehouseId,
+   677→        type,
+   678→        quantityChanged: sign * Math.trunc(qty),
+   679→        reason: reason.trim(),
+   680→        referenceNumber: referenceNumber.trim() || undefined,
+   681→        notes: notes.trim() || undefined,
+   682→      })
+   683→      toast.success(
+   684→        `Recorded — stock now ${res.quantityAfter} unit(s) at this warehouse`,
+   685→      )
+   686→      // Reset the form for the next entry, keep warehouse + product selection.
+   687→      setQuantity('')
+   688→      setReason('')
+   689→      setReferenceNumber('')
+   690→      setNotes('')
+   691→      onChanged()
+   692→    } catch (e) {
+   693→      toast.error(e instanceof ApiError ? e.message : 'Failed to record adjustment')
+   694→    } finally {
+   695→      setSaving(false)
+   696→    }
+   697→  }
+   698→
+   699→  const typeLabel = {
+   700→    'stock-in': 'Stock Arrival',
+   701→    'adjustment': 'Adjustment',
+   702→    'damage': 'Damage / Loss',
+   703→    'return': 'Return Restock',
+   704→  }[type]
+   705→
+   706→  return (
+   707→    <Card>
+   708→      <CardHeader className="pb-3">
+   709→        <CardTitle className="text-base">Record Stock Movement</CardTitle>
+   710→        <CardDescription className="text-xs">
+   711→          Record stock arrivals, manual adjustments, damage write-offs, and return restocks.
+   712→          Every movement creates an immutable ledger entry with reason, reference, and user.
+   713→        </CardDescription>
+   714→      </CardHeader>
+   715→      <CardContent className="space-y-4">
+   716→        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+   717→          <div className="space-y-1.5">
+   718→            <Label>Product</Label>
+   719→            <ProductSearchPopover value={productId} onChange={setProductId} placeholder="Search product to adjust…" />
+   720→          </div>
+   721→          <div className="space-y-1.5">
+   722→            <Label>Stock Location</Label>
+   723→            <Select value={warehouseId} onValueChange={setWarehouseId}>
+   724→              <SelectTrigger>
+   725→                <SelectValue placeholder="Select location…" />
+   726→              </SelectTrigger>
+   727→              <SelectContent>
+   728→                {warehouses.map((w) => (
+   729→                  <SelectItem key={w.id} value={w.id}>
+   730→                    {w.name} ({w.code})
+   731→                  </SelectItem>
+   732→                ))}
+   733→              </SelectContent>
+   734→            </Select>
+   735→          </div>
+   736→        </div>
+   737→
+   738→        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+   739→          <div className="space-y-1.5">
+   740→            <Label>Movement Type</Label>
+   741→            <Select value={type} onValueChange={(v) => setType(v as typeof type)}>
+   742→              <SelectTrigger>
+   743→                <SelectValue />
+   744→              </SelectTrigger>
+   745→              <SelectContent>
+   746→                <SelectItem value="stock-in">Stock Arrival</SelectItem>
+   747→                <SelectItem value="adjustment">Adjustment (correction)</SelectItem>
+   748→                <SelectItem value="damage">Damage / Loss</SelectItem>
+   749→                <SelectItem value="return">Return Restock</SelectItem>
+   750→              </SelectContent>
+   751→            </Select>
+   752→          </div>
+   753→          <div className="space-y-1.5">
+   754→            <Label>Direction</Label>
+   755→            <div className="flex gap-1.5">
+   756→              <Button
+   757→                type="button"
+   758→                size="sm"
+   759→                variant={sign === 1 ? 'default' : 'outline'}
+   760→                className="flex-1 gap-1"
+   761→                onClick={() => setSign(1)}
+   762→              >
+   763→                <ArrowDownToLine className="h-3.5 w-3.5" />
+   764→                Add (+)
+   765→              </Button>
+   766→              <Button
+   767→                type="button"
+   768→                size="sm"
+   769→                variant={sign === -1 ? 'default' : 'outline'}
+   770→                className="flex-1 gap-1"
+   771→                onClick={() => setSign(-1)}
+   772→              >
+   773→                <ArrowUpFromLine className="h-3.5 w-3.5" />
+   774→                Remove (−)
+   775→              </Button>
+   776→            </div>
+   777→            <p className="text-[11px] text-muted-foreground">
+   778→              Use Add for arrivals / returns, Remove for damage / losses.
+   779→            </p>
+   780→          </div>
+   781→          <div className="space-y-1.5">
+   782→            <Label>Quantity</Label>
+   783→            <Input
+   784→              type="number"
+   785→              min={1}
+   786→              value={quantity}
+   787→              onChange={(e) => setQuantity(e.target.value)}
+   788→              placeholder="e.g. 50"
+   789→            />
+   790→            <p className="text-[11px] text-muted-foreground">
+   791→              Recorded as <span className="font-mono">{sign === 1 ? '+' : '−'}{qty > 0 ? qty : 'N'}</span>
+   792→            </p>
+   793→          </div>
+   794→        </div>
+   795→
+   796→        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+   797→          <div className="space-y-1.5">
+   798→            <Label>
+   799→              Reason <span className="text-destructive">*</span>
+   800→            </Label>
+   801→            <Input
+   802→              value={reason}
+   803→              onChange={(e) => setReason(e.target.value)}
+   804→              placeholder="e.g. Stock received from ERP, broken in transit, cycle count adjustment"
+   805→            />
+   806→          </div>
+   807→          <div className="space-y-1.5">
+   808→            <Label>Reference Number (optional)</Label>
+   809→            <Input
+   810→              value={referenceNumber}
+   811→              onChange={(e) => setReferenceNumber(e.target.value)}
+   812→              placeholder="e.g. ERP-PO-12345, supplier invoice #, RMA-6789"
+   813→            />
+   814→            <p className="text-[11px] text-muted-foreground">
+   815→              Links this movement to an external document for audit.
+   816→            </p>
+   817→          </div>
+   818→        </div>
+   819→
+   820→        <div className="space-y-1.5">
+   821→          <Label>Notes (optional)</Label>
+   822→          <Textarea
+   823→            value={notes}
+   824→            onChange={(e) => setNotes(e.target.value)}
+   825→            rows={2}
+   826→            placeholder="Additional context for the audit trail…"
+   827→          />
+   828→        </div>
+   829→
+   830→        <div className="flex items-center justify-between border-t pt-3">
+   831→          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+   832→            <Clock className="h-3.5 w-3.5" />
+   833→            Recorded to ledger as &ldquo;{type}&rdquo; ({typeLabel}) — user + date auto-stamped.
+   834→          </p>
+   835→          <Button onClick={handleSave} disabled={!canSave} className="gap-1.5">
+   836→            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+   837→            {saving ? 'Saving…' : 'Record movement'}
+   838→          </Button>
+   839→        </div>
+   840→      </CardContent>
+   841→    </Card>
+   842→  )
+   843→}
+   844→

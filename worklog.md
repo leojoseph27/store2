@@ -1411,3 +1411,25 @@ Stage Summary:
 - No src/ application code touched. No schema/data changes. No git operations.
 - Verdict: YES, the project can be rebuilt from zero using repo + recovery docs + audit scripts + seed scripts.
 - GitHub Push Status: BLOCKED — awaiting user approval.
+
+---
+Task ID: business-operations-gap-analysis
+Agent: main
+Task: Business Operations Gap Analysis — determine whether the PIM contains EVERYTHING required to run a real ecommerce business (ERP is source of truth for stock; PIM mirrors stock). Think like Store/Ops/Warehouse/Customer Service/Sales/Finance/Website Admin. Audit only — no code changes, no commit, no push.
+
+Work Log:
+- Read rbac.ts (6 roles + permission matrix), ecommerce/stats API (today/week/month revenue + status/risk breakdowns), inventory/dashboard API (valuation + top stocked + low/out counts), dashboard-view.tsx (catalog KPIs only).
+- Verified CustomerOrdersDialog (ecommerce-view.tsx:1375-1542): shows orders + risk details + customer notes + summary counts (Total Orders/Spend/Last Order/Cancelled/Refunded count) — but does NOT list individual return/refund records (only a count).
+- Verified activity log coverage via grep across all API routes: user.created/updated/deleted/login/logout/password_changed, order.created/cancelled, return.requested/approved/rejected/received/updated, refund.requested/approved/rejected/issued. GAPS: product CRUD NOT logged; order status transitions (shipped/delivered/etc) NOT logged (only cancel); invoice actions NOT logged; customer risk changes NOT logged to ActivityLog (only riskFlaggedBy/At stamped on record).
+- Confirmed NO trend reporting anywhere (grep for daily/weekly/monthly/topProducts/topCategories/customerGrowth/returnRate/refunRate/trend/last30 → 0 matches).
+- Confirmed NO credit notes / payment reconciliation / tax reports / finance report exports / shipping labels / packing slips (grep → 0 matches; no CreditNote/Payment/TaxReport models in schema).
+- Confirmed order status auto-stamps shippedDate/deliveredDate (orders/[id]/route.ts:85-89).
+- Confirmed returns track condition (new/opened/damaged/defective) + restock logic; refunds persist method + sync invoice/order status.
+
+Stage Summary:
+- Verdict: YES, conditionally operationally complete for a real ecommerce business at current scale, with caveats (see full report delivered to user).
+- Completeness score: ~82% for business operations.
+- Critical pre-production gaps: (1) Audit trail missing order status transitions + invoice actions + product CRUD + customer risk changes; (2) No sales trend / top-products / return-rate / refund-rate reporting for management; (3) Customer service cannot see a customer's return/refund history (only a count).
+- Features NOT needed (ERP handles): stock reservations, warehouse transfers (UI removed), payment reconciliation, tax reports.
+- No code changed. No git operations.
+- GitHub Push Status: BLOCKED — awaiting user approval.
