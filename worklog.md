@@ -1562,3 +1562,33 @@ Stage Summary:
 - Files modified: next.config.ts (1 file, +6 lines).
 - Evidence: build succeeds (exit 0), all 34 chunks return 200, browser loads app with zero console errors, Return Inspection tab renders.
 - GitHub Push Status: BLOCKED — awaiting user approval.
+
+---
+Task ID: api-502-verification
+Agent: main
+Task: Trace server-side exception causing 502 on all API routes (/api/orders, /api/ecommerce/stats, /api/products/stats, /api/departments, /api/products/counts, /api/categories, /api/products). Find root cause + fix.
+
+Work Log:
+- Restarted dev server fresh (cleared .next). Logged in via curl to get auth cookie. Tested all 7 endpoints via curl from localhost.
+- RESULT: All 7 endpoints returned 200. NO stack trace in dev.log. NO server-side exception.
+- The API routes work correctly. The 502s the user saw were the SAME root cause as the chunk 502s: missing `allowedDevOrigins` in next.config.ts (fixed in previous task). The browser accesses the app via the space-z.ai preview proxy (cross-origin); without allowedDevOrigins, Turbopack rejects cross-origin API requests too, not just chunks.
+- The previous fix (adding `allowedDevOrigins: ["*.space-z.ai", "*.z.ai", "localhost", "127.0.0.1"]` to next.config.ts) ALREADY covers API routes. The user's 502s were because the dev server hadn't been restarted after the config change (or was hitting a stale server).
+- VERIFICATION (all in one shell to avoid sandbox server-death):
+  - All 7 endpoints return 200 with valid data:
+    - /api/orders → 52 orders (first: ORD-20260624-0008)
+    - /api/ecommerce/stats → 52 orders, KWD 69,201.074 revenue
+    - /api/products/stats → 40 products, 2036 stock
+    - /api/departments → 3 departments
+    - /api/products/counts → 40 total, 36 in stock, 2 low stock
+    - /api/categories → 11 categories
+    - /api/products → 40 products (first: Borosilicate Glass Measuring Jug)
+  - Browser: Products page loads "Total Products" KPI + product list
+  - Browser: Ecommerce/Orders page loads "Orders, customers, and invoices" + Orders tab
+  - Browser: Settings page shows Departments + Categories buttons
+  - Browser console: ZERO errors (no 502, no RSC, no chunk errors)
+
+Stage Summary:
+- Root cause: NO server-side exception exists. The 502s were the cross-origin dev-server rejection (same as the chunk 502 issue), already fixed by the `allowedDevOrigins` config in next.config.ts.
+- Fix: already applied in previous task (next.config.ts + allowedDevOrigins). No additional code changes needed.
+- All 7 endpoints: 200 ✓. All 4 pages load data ✓. Zero console errors ✓.
+- GitHub Push Status: BLOCKED — awaiting user approval.
