@@ -68,6 +68,11 @@ interface SearchResult {
   subtitle?: string
   thumbnail?: string
   href?: string
+  // The API returns `label` / `sublabel` — we map them to title/subtitle
+  // in the fetch handler so the rest of the component can use the
+  // friendlier `title` / `subtitle` names.
+  label?: string
+  sublabel?: string
 }
 
 interface SearchGroups {
@@ -234,6 +239,12 @@ export function GlobalSearch() {
           // If the API only returns `results`, use that.
           if (ordered.length === 0 && data.results) {
             ordered.push(...data.results)
+          }
+          // Map API field names (label/sublabel) to UI field names (title/subtitle)
+          // so the rendering code can use the friendlier names.
+          for (const r of ordered) {
+            if (!r.title && r.label) r.title = r.label
+            if (!r.subtitle && r.sublabel) r.subtitle = r.sublabel
           }
           setFlat(ordered)
           setActiveIndex(0)
