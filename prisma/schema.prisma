@@ -12,19 +12,19 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
 model Department {
-  id          String     @id @default(cuid())
-  name        String     @unique
-  slug        String     @unique
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
   description String?
-  isActive    Boolean    @default(true)
-  sortOrder   Int        @default(0)
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   categories Category[]
   products   Product[]
@@ -50,78 +50,78 @@ model Category {
 }
 
 model Product {
-  id                        String   @id @default(cuid())
-  sr                        Int?     @unique
-  productName               String
-  productOverview           String?
-  shortDescription          String?
-  exceedEnglishDescription  String?
-  exceedArabicDescription   String?
-  ndNumber                  String?
-  barcode                   String?  @unique
-  length                    Float?
-  width                     Float?
-  height                    Float?
-  diameter                  Float?
-  volume                    Float?
-  madeIn                    String?
-  pcs                       Int?
-  price                     Float?
-  itemCode                  String?  @unique
-  shuwaikhShowroom          Int      @default(0)
-  shuwaikhBasement          Int      @default(0)
-  totalWarehouses           Int      @default(0)
-  lowStockThreshold         Int      @default(10)
-  isVisible                 Boolean  @default(true)
+  id                       String   @id @default(cuid())
+  sr                       Int?     @unique
+  productName              String
+  productOverview          String?
+  shortDescription         String?
+  exceedEnglishDescription String?
+  exceedArabicDescription  String?
+  ndNumber                 String?
+  barcode                  String?  @unique
+  length                   Float?
+  width                    Float?
+  height                   Float?
+  diameter                 Float?
+  volume                   Float?
+  madeIn                   String?
+  pcs                      Int?
+  price                    Float?
+  itemCode                 String?  @unique
+  shuwaikhShowroom         Int      @default(0)
+  shuwaikhBasement         Int      @default(0)
+  totalWarehouses          Int      @default(0)
+  lowStockThreshold        Int      @default(10)
+  isVisible                Boolean  @default(true)
   // Discontinued products are invisible on the website AND hidden from
   // internal lists by default (staff can still find them via a filter).
-  isDiscontinued            Boolean  @default(false)
+  isDiscontinued           Boolean  @default(false)
   // Keep a denormalized primary image url for fast list rendering.
-  primaryImageUrl           String?
+  primaryImageUrl          String?
   // Mandatory hierarchy: every product belongs to one department + category.
-  departmentId              String?
-  categoryId                String?
+  departmentId             String?
+  categoryId               String?
   // Brand link (optional — products may not have a brand yet).
-  brandId                   String?
+  brandId                  String?
   // Review workflow status: draft | review | enriched | approved | published | archived
-  status                    String   @default("draft")
+  status                   String   @default("draft")
   // SEO fields.
-  slug                      String?
-  metaTitle                 String?
-  metaDescription           String?
-  keywords                  String?
-  canonicalUrl              String?
-  ogTitle                   String?
-  ogDescription             String?
-  ogImage                   String?
+  slug                     String?
+  metaTitle                String?
+  metaDescription          String?
+  keywords                 String?
+  canonicalUrl             String?
+  ogTitle                  String?
+  ogDescription            String?
+  ogImage                  String?
   // Homepage merchandising flags.
-  isFeatured                Boolean  @default(false)
-  isBestSeller              Boolean  @default(false)
-  isNewArrival              Boolean  @default(false)
-  isPromotional             Boolean  @default(false)
-  isClearance               Boolean  @default(false)
-  isRecommended             Boolean  @default(false)
-  createdAt                 DateTime @default(now())
-  updatedAt                 DateTime @updatedAt
+  isFeatured               Boolean  @default(false)
+  isBestSeller             Boolean  @default(false)
+  isNewArrival             Boolean  @default(false)
+  isPromotional            Boolean  @default(false)
+  isClearance              Boolean  @default(false)
+  isRecommended            Boolean  @default(false)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
 
-  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  category   Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  brand      Brand?      @relation(fields: [brandId], references: [id], onDelete: SetNull)
-  features        ProductFeature[]
-  specifications  ProductSpecification[]
-  applications    ProductApplication[]
-  colors          ProductColor[]
-  materials       ProductMaterial[]
-  additionalInfos ProductAdditionalInfo[]
-  images          ProductImage[]
-  variants        ProductVariant[]
-  attributeValues ProductAttributeValue[]
+  department            Department?             @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  category              Category?               @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  brand                 Brand?                  @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  features              ProductFeature[]
+  specifications        ProductSpecification[]
+  applications          ProductApplication[]
+  colors                ProductColor[]
+  materials             ProductMaterial[]
+  additionalInfos       ProductAdditionalInfo[]
+  images                ProductImage[]
+  variants              ProductVariant[]
+  attributeValues       ProductAttributeValue[]
   inventoryTransactions InventoryTransaction[]
-  relationshipsFrom ProductRelationship[] @relation("FromProduct")
-  relationshipsTo   ProductRelationship[] @relation("ToProduct")
-  purchaseOrderItems PurchaseOrderItem[]
-  orderItems OrderItem[]
-  returnItems ReturnItem[]
+  relationshipsFrom     ProductRelationship[]   @relation("FromProduct")
+  relationshipsTo       ProductRelationship[]   @relation("ToProduct")
+  purchaseOrderItems    PurchaseOrderItem[]
+  orderItems            OrderItem[]
+  returnItems           ReturnItem[]
 
   @@index([productName])
   @@index([ndNumber])
@@ -207,32 +207,32 @@ model ProductImage {
 
 // Lightweight log of Excel imports for auditability.
 model ImportLog {
-  id          String   @id @default(cuid())
-  fileName    String
-  totalRows   Int
-  imported    Int
-  updated     Int      @default(0)
-  skipped     Int
-  errors      Int
-  mode        String   @default("create")    // create | update | upsert
-  matchBy     String   @default("barcode")   // ndNumber | barcode | itemCode
-  status      String   @default("completed")
-  createdAt   DateTime @default(now())
+  id        String   @id @default(cuid())
+  fileName  String
+  totalRows Int
+  imported  Int
+  updated   Int      @default(0)
+  skipped   Int
+  errors    Int
+  mode      String   @default("create") // create | update | upsert
+  matchBy   String   @default("barcode") // ndNumber | barcode | itemCode
+  status    String   @default("completed")
+  createdAt DateTime @default(now())
 }
 
 // Export jobs track every Excel export the operator runs, so the Export
 // Center can show history, progress and let users re-download a file.
 model ExportJob {
-  id            String   @id @default(cuid())
-  mode          String   // standard | catalog | full-catalog | advanced
+  id            String    @id @default(cuid())
+  mode          String // standard | catalog | full-catalog | advanced
   fileName      String
-  fileSize      Int      @default(0)
-  totalProducts Int      @default(0)
-  processed     Int      @default(0)
-  status        String   @default("pending") // pending | running | completed | failed
+  fileSize      Int       @default(0)
+  totalProducts Int       @default(0)
+  processed     Int       @default(0)
+  status        String    @default("pending") // pending | running | completed | failed
   error         String?
-  params        String   // JSON of filters + image options
-  createdAt     DateTime @default(now())
+  params        String // JSON of filters + image options
+  createdAt     DateTime  @default(now())
   completedAt   DateTime?
 }
 
@@ -273,10 +273,10 @@ model Warehouse {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  variantInventory   VariantInventory[]
+  variantInventory      VariantInventory[]
   inventoryTransactions InventoryTransaction[]
-  transfersFrom StockTransfer[] @relation("TransferFrom")
-  transfersTo   StockTransfer[] @relation("TransferTo")
+  transfersFrom         StockTransfer[]        @relation("TransferFrom")
+  transfersTo           StockTransfer[]        @relation("TransferTo")
 
   @@index([code])
 }
@@ -286,24 +286,24 @@ model Warehouse {
 // colour, size, or capacity).  Variants carry their own SKU, barcode, price,
 // dimensions and per-warehouse stock.
 model ProductVariant {
-  id           String   @id @default(cuid())
-  productId    String
-  name         String   // e.g. "Clear", "50L", "180cm"
-  sku          String?  @unique
-  barcode      String?  @unique
-  price        Float?
-  length       Float?
-  width        Float?
-  height       Float?
-  weight       Float?
-  isActive     Boolean  @default(true)
-  sortOrder    Int      @default(0)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id        String   @id @default(cuid())
+  productId String
+  name      String // e.g. "Clear", "50L", "180cm"
+  sku       String?  @unique
+  barcode   String?  @unique
+  price     Float?
+  length    Float?
+  width     Float?
+  height    Float?
+  weight    Float?
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
-  images     VariantImage[]
-  inventory  VariantInventory[]
+  product               Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
+  images                VariantImage[]
+  inventory             VariantInventory[]
   inventoryTransactions InventoryTransaction[]
 
   @@index([productId])
@@ -312,11 +312,11 @@ model ProductVariant {
 }
 
 model VariantImage {
-  id        String  @id @default(cuid())
+  id        String         @id @default(cuid())
   variantId String
   imageUrl  String
-  isPrimary Boolean @default(false)
-  sortOrder Int     @default(0)
+  isPrimary Boolean        @default(false)
+  sortOrder Int            @default(0)
   variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
 
   @@index([variantId])
@@ -324,10 +324,10 @@ model VariantImage {
 
 // Stock-on-hand per variant per warehouse.
 model VariantInventory {
-  id          String  @id @default(cuid())
+  id          String         @id @default(cuid())
   variantId   String
   warehouseId String
-  quantity    Int     @default(0)
+  quantity    Int            @default(0)
   variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
   warehouse   Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
 
@@ -357,9 +357,9 @@ model InventoryTransaction {
   user            String   @default("system")
   createdAt       DateTime @default(now())
 
-  product  Product?       @relation(fields: [productId], references: [id], onDelete: SetNull)
-  variant  ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
-  warehouse Warehouse?    @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  product   Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  warehouse Warehouse?      @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
 
   @@index([productId])
   @@index([variantId])
@@ -385,27 +385,27 @@ model AttributeGroup {
 }
 
 model Attribute {
-  id          String   @id @default(cuid())
-  groupId     String
-  name        String   // e.g. "Material", "Voltage", "Load Capacity"
-  slug        String
-  unit        String?  // e.g. "V", "kg", "L"
-  inputType   String   @default("text") // text | number | select | boolean
-  options     String?  // JSON array for select type
-  isActive    Boolean  @default(true)
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(cuid())
+  groupId   String
+  name      String // e.g. "Material", "Voltage", "Load Capacity"
+  slug      String
+  unit      String? // e.g. "V", "kg", "L"
+  inputType String   @default("text") // text | number | select | boolean
+  options   String? // JSON array for select type
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  group   AttributeGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  values  ProductAttributeValue[]
+  group  AttributeGroup          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  values ProductAttributeValue[]
 
   @@unique([groupId, slug])
   @@index([groupId])
 }
 
 model ProductAttributeValue {
-  id          String @id @default(cuid())
+  id          String    @id @default(cuid())
   productId   String
   attributeId String
   value       String
@@ -421,11 +421,11 @@ model ProductAttributeValue {
 // Supports: related | frequently-bought-together | accessories | replacement
 // | alternative | cross-sell | upsell
 model ProductRelationship {
-  id           String @id @default(cuid())
+  id            String  @id @default(cuid())
   fromProductId String
   toProductId   String
   type          String // related | accessories | replacement | alternative | cross-sell | upsell | frequently-bought-together
-  sortOrder     Int    @default(0)
+  sortOrder     Int     @default(0)
   fromProduct   Product @relation("FromProduct", fields: [fromProductId], references: [id], onDelete: Cascade)
   toProduct     Product @relation("ToProduct", fields: [toProductId], references: [id], onDelete: Cascade)
 
@@ -439,7 +439,7 @@ model ProductRelationship {
 model MediaAsset {
   id         String   @id @default(cuid())
   fileName   String
-  fileType   String   // image | pdf | video | datasheet | certificate | manual
+  fileType   String // image | pdf | video | datasheet | certificate | manual
   mimeType   String
   fileSize   Int
   width      Int?
@@ -462,18 +462,18 @@ model MediaAsset {
 
 // ----- Supplier management -----------------------------------------------
 model Supplier {
-  id           String   @id @default(cuid())
-  name         String   @unique
+  id            String   @id @default(cuid())
+  name          String   @unique
   contactPerson String?
-  phone        String?
-  email        String?
-  website      String?
-  address      String?
-  country      String?
-  notes        String?
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  phone         String?
+  email         String?
+  website       String?
+  address       String?
+  country       String?
+  notes         String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   purchaseOrders PurchaseOrder[]
 
@@ -482,24 +482,24 @@ model Supplier {
 
 // ----- Purchase orders ---------------------------------------------------
 model PurchaseOrder {
-  id                String   @id @default(cuid())
-  poNumber          String   @unique
-  supplierId        String
-  status            String   @default("draft") // draft | sent | partially-received | received | cancelled
-  orderDate         DateTime @default(now())
+  id                   String    @id @default(cuid())
+  poNumber             String    @unique
+  supplierId           String
+  status               String    @default("draft") // draft | sent | partially-received | received | cancelled
+  orderDate            DateTime  @default(now())
   expectedDeliveryDate DateTime?
-  receivedDate      DateTime?
-  subtotal          Float    @default(0)
-  tax               Float    @default(0)
-  shipping          Float    @default(0)
-  discount          Float    @default(0)
-  grandTotal        Float    @default(0)
-  notes             String?
-  createdBy         String   @default("admin")
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  receivedDate         DateTime?
+  subtotal             Float     @default(0)
+  tax                  Float     @default(0)
+  shipping             Float     @default(0)
+  discount             Float     @default(0)
+  grandTotal           Float     @default(0)
+  notes                String?
+  createdBy            String    @default("admin")
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
-  supplier Supplier             @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  supplier Supplier            @relation(fields: [supplierId], references: [id], onDelete: Cascade)
   items    PurchaseOrderItem[]
 
   @@index([supplierId])
@@ -508,15 +508,15 @@ model PurchaseOrder {
 }
 
 model PurchaseOrderItem {
-  id           String  @id @default(cuid())
+  id              String        @id @default(cuid())
   purchaseOrderId String
-  productId    String
-  variantId    String?
-  quantity     Int     @default(0)
-  receivedQty  Int     @default(0)
-  unitCost     Float   @default(0)
-  productId_rel Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  purchaseOrder  PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  productId       String
+  variantId       String?
+  quantity        Int           @default(0)
+  receivedQty     Int           @default(0)
+  unitCost        Float         @default(0)
+  productId_rel   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
 
   @@index([purchaseOrderId])
   @@index([productId])
@@ -528,20 +528,20 @@ model PurchaseOrderItem {
 
 // ----- Stock transfers between warehouses -------------------------------
 model StockTransfer {
-  id              String   @id @default(cuid())
-  transferNumber  String   @unique
+  id              String    @id @default(cuid())
+  transferNumber  String    @unique
   fromWarehouseId String
   toWarehouseId   String
-  status          String   @default("draft") // draft | pending | approved | completed | cancelled
-  transferDate    DateTime @default(now())
+  status          String    @default("draft") // draft | pending | approved | completed | cancelled
+  transferDate    DateTime  @default(now())
   completedDate   DateTime?
   notes           String?
-  createdBy       String   @default("admin")
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdBy       String    @default("admin")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  fromWarehouse Warehouse @relation("TransferFrom", fields: [fromWarehouseId], references: [id], onDelete: Cascade)
-  toWarehouse   Warehouse @relation("TransferTo", fields: [toWarehouseId], references: [id], onDelete: Cascade)
+  fromWarehouse Warehouse           @relation("TransferFrom", fields: [fromWarehouseId], references: [id], onDelete: Cascade)
+  toWarehouse   Warehouse           @relation("TransferTo", fields: [toWarehouseId], references: [id], onDelete: Cascade)
   items         StockTransferItem[]
 
   @@index([fromWarehouseId])
@@ -550,11 +550,11 @@ model StockTransfer {
 }
 
 model StockTransferItem {
-  id              String @id @default(cuid())
+  id              String        @id @default(cuid())
   stockTransferId String
   productId       String
   variantId       String?
-  quantity        Int    @default(0)
+  quantity        Int           @default(0)
   stockTransfer   StockTransfer @relation(fields: [stockTransferId], references: [id], onDelete: Cascade)
 
   @@index([stockTransferId])
@@ -562,13 +562,13 @@ model StockTransferItem {
 
 // ----- Reorder levels (per product or variant) --------------------------
 model ReorderLevel {
-  id            String @id @default(cuid())
-  productId     String
-  variantId     String?
-  warehouseId   String?
-  minStock      Int    @default(0)
-  reorderQty    Int    @default(0)
-  maxStock      Int    @default(0)
+  id          String  @id @default(cuid())
+  productId   String
+  variantId   String?
+  warehouseId String?
+  minStock    Int     @default(0)
+  reorderQty  Int     @default(0)
+  maxStock    Int     @default(0)
 
   @@unique([productId, variantId, warehouseId])
   @@index([productId])
@@ -580,19 +580,19 @@ model ReorderLevel {
 
 // ----- Users & authentication --------------------------------------------
 model User {
-  id            String    @id @default(cuid())
-  firstName     String
-  lastName      String
-  email         String    @unique
-  phone         String?
-  passwordHash  String
-  role          String    @default("viewer") // super-admin | admin | inventory-manager | content-manager | warehouse-staff | viewer
-  isActive      Boolean   @default(true)
-  lastLoginAt   DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id           String    @id @default(cuid())
+  firstName    String
+  lastName     String
+  email        String    @unique
+  phone        String?
+  passwordHash String
+  role         String    @default("viewer") // super-admin | admin | inventory-manager | content-manager | warehouse-staff | viewer
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  activityLogs ActivityLog[]
+  activityLogs  ActivityLog[]
   notifications Notification[]
 
   @@index([email])
@@ -601,17 +601,17 @@ model User {
 
 // ----- Activity log (audit trail) ----------------------------------------
 model ActivityLog {
-  id         String   @id @default(cuid())
-  userId     String?
-  userEmail  String?
-  action     String   // e.g. "product.updated", "inventory.adjusted", "user.login"
-  entity     String?  // e.g. "Product", "PurchaseOrder"
-  entityId   String?
-  oldValue   String?  // JSON snapshot
-  newValue   String?  // JSON snapshot
-  ipAddress  String?
-  userAgent  String?
-  createdAt  DateTime @default(now())
+  id        String   @id @default(cuid())
+  userId    String?
+  userEmail String?
+  action    String // e.g. "product.updated", "inventory.adjusted", "user.login"
+  entity    String? // e.g. "Product", "PurchaseOrder"
+  entityId  String?
+  oldValue  String? // JSON snapshot
+  newValue  String? // JSON snapshot
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
@@ -625,11 +625,11 @@ model ActivityLog {
 model Notification {
   id        String   @id @default(cuid())
   userId    String?
-  type      String   // low-stock | failed-backup | import-completed | export-completed | po-received | system-error
+  type      String // low-stock | failed-backup | import-completed | export-completed | po-received | system-error
   title     String
   message   String
   isRead    Boolean  @default(false)
-  metadata  String?  // JSON
+  metadata  String? // JSON
   createdAt DateTime @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -643,18 +643,18 @@ model Notification {
 // ===========================================================================
 
 model Customer {
-  id              String   @id @default(cuid())
+  id              String    @id @default(cuid())
   firstName       String
   lastName        String
-  email           String   @unique
+  email           String    @unique
   phone           String?
   normalizedPhone String?
   address         String?
   city            String?
   country         String?
-  totalOrders     Int      @default(0)
-  totalSpend      Float    @default(0)
-  riskLevel       String   @default("green")
+  totalOrders     Int       @default(0)
+  totalSpend      Float     @default(0)
+  riskLevel       String    @default("green")
   riskReason      String?
   riskEvidence    String?
   riskNotes       String?
@@ -663,8 +663,8 @@ model Customer {
   // General operational notes (free text).  Used by staff to record things
   // like "Wrong address provided", "COD refused twice", "VIP customer".
   notes           String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   orders  Order[]
   returns Return[]
@@ -676,36 +676,36 @@ model Customer {
 }
 
 model Order {
-  id              String   @id @default(cuid())
-  orderNumber     String   @unique
-  customerId      String
-  status          String   @default("pending")
-  paymentStatus   String   @default("unpaid")
-  paymentMethod   String?
-  subtotal        Float    @default(0)
-  tax             Float    @default(0)
-  shipping        Float    @default(0)
-  discount        Float    @default(0)
-  grandTotal      Float    @default(0)
-  notes           String?
+  id                 String    @id @default(cuid())
+  orderNumber        String    @unique
+  customerId         String
+  status             String    @default("pending")
+  paymentStatus      String    @default("unpaid")
+  paymentMethod      String?
+  subtotal           Float     @default(0)
+  tax                Float     @default(0)
+  shipping           Float     @default(0)
+  discount           Float     @default(0)
+  grandTotal         Float     @default(0)
+  notes              String?
   // Risk override: when a red/yellow-risk customer places an order, the staff
   // member must provide a reason.  These fields log who approved the override
   // and why, for audit compliance.
-  riskOverrideBy       String?
-  riskOverrideReason   String?
-  riskOverrideAt       DateTime?
-  orderDate       DateTime @default(now())
-  expectedDate    DateTime?
-  shippedDate     DateTime?
-  deliveredDate   DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  riskOverrideBy     String?
+  riskOverrideReason String?
+  riskOverrideAt     DateTime?
+  orderDate          DateTime  @default(now())
+  expectedDate       DateTime?
+  shippedDate        DateTime?
+  deliveredDate      DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  customer   Customer   @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  items      OrderItem[]
-  invoices   Invoice[]
-  returns    Return[]
-  refunds    Refund[]
+  customer Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  items    OrderItem[]
+  invoices Invoice[]
+  returns  Return[]
+  refunds  Refund[]
 
   @@index([customerId])
   @@index([status])
@@ -723,7 +723,7 @@ model OrderItem {
   unitPrice   Float
   lineTotal   Float
 
-  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
@@ -731,15 +731,15 @@ model OrderItem {
 }
 
 model Invoice {
-  id            String   @id @default(cuid())
-  invoiceNumber String   @unique
+  id            String    @id @default(cuid())
+  invoiceNumber String    @unique
   orderId       String
   amount        Float
-  status        String   @default("issued")
-  issuedDate    DateTime @default(now())
+  status        String    @default("issued")
+  issuedDate    DateTime  @default(now())
   dueDate       DateTime?
   paidDate      DateTime?
-  createdAt     DateTime @default(now())
+  createdAt     DateTime  @default(now())
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
@@ -765,36 +765,36 @@ model Invoice {
 // Only "restock" may modify showroom/basement/total stock.
 
 model Return {
-  id              String   @id @default(cuid())
-  returnNumber    String   @unique
-  orderId         String
-  customerId      String
-  status          String   @default("requested") // requested | approved | rejected | received | restocked
-  reason          String
-  notes           String?
+  id               String    @id @default(cuid())
+  returnNumber     String    @unique
+  orderId          String
+  customerId       String
+  status           String    @default("requested") // requested | approved | rejected | received | restocked
+  reason           String
+  notes            String?
   // Audit trail — who handled each stage and when.
-  requestedBy     String   @default("customer")
-  requestedAt     DateTime @default(now())
-  approvedBy      String?
-  approvedAt      DateTime?
-  receivedBy      String?
-  receivedAt      DateTime?
-  restockedBy     String?
-  restockedAt     DateTime?
-  rejectedBy      String?
-  rejectedAt      DateTime?
-  rejectionReason String?
+  requestedBy      String    @default("customer")
+  requestedAt      DateTime  @default(now())
+  approvedBy       String?
+  approvedAt       DateTime?
+  receivedBy       String?
+  receivedAt       DateTime?
+  restockedBy      String?
+  restockedAt      DateTime?
+  rejectedBy       String?
+  rejectedAt       DateTime?
+  rejectionReason  String?
   // ---- Inspection workflow (post-receive) ----
   // After a return is Received it enters the Inspection Queue.  Warehouse staff
   // inspect the physical item(s) and choose a disposition.  Only "restocked"
   // may increase sellable stock.
   //   pending | restocked | damaged | scrapped | vendor_returned
-  inspectionStatus   String   @default("pending")
-  inspectionNotes    String?
-  inspectedBy        String?
-  inspectedAt        DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  inspectionStatus String    @default("pending")
+  inspectionNotes  String?
+  inspectedBy      String?
+  inspectedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   order    Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
   customer Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
@@ -818,7 +818,7 @@ model ReturnItem {
   condition   String  @default("new")
   restocked   Boolean @default(false) // true once stock has been added back
 
-  return  Return  @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  return  Return   @relation(fields: [returnId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
   @@index([returnId])
@@ -833,20 +833,20 @@ model ReturnItem {
 // Each status transition is logged with who/when for audit compliance.
 
 model Refund {
-  id              String   @id @default(cuid())
-  refundNumber    String   @unique
+  id              String    @id @default(cuid())
+  refundNumber    String    @unique
   orderId         String
   invoiceId       String?
   customerId      String
   amount          Float
-  status          String   @default("pending") // pending | approved | rejected | refunded
+  status          String    @default("pending") // pending | approved | rejected | refunded
   reason          String
   // Method: how the refund was issued — bank_transfer | cash | store_credit | knet_reversal
   method          String?
   notes           String?
   // Audit trail
-  requestedBy     String   @default("system")
-  requestedAt     DateTime @default(now())
+  requestedBy     String    @default("system")
+  requestedAt     DateTime  @default(now())
   approvedBy      String?
   approvedAt      DateTime?
   rejectedBy      String?
@@ -854,8 +854,8 @@ model Refund {
   rejectionReason String?
   refundedBy      String?
   refundedAt      DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   invoice  Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
@@ -866,4 +866,3 @@ model Refund {
   @@index([status])
   @@index([refundNumber])
 }
-
