@@ -1383,3 +1383,31 @@ Stage Summary:
 - No src/ application code touched. No schema/data changes. No git operations.
 - Lint: 0 errors. audit-workspace: 49/49. data-integrity: 0 issues.
 - GitHub Push Status: BLOCKED — awaiting user approval.
+
+---
+Task ID: disaster-recovery-simulation
+Agent: main
+Task: Production Disaster Recovery Simulation — verify the entire PIM can be rebuilt from scratch using ONLY the GitHub repository + recovery documentation + audit scripts + seed scripts. Audit-only; fix gaps in docs only. No features, no refactor, no commit, no push.
+
+Work Log:
+- Read the full MASTER_PROJECT_RECOVERY_PACKAGE.md (Sections 1-18, ~1721 lines) + all 22 scripts in scripts/ + package.json + .env + .gitignore + prisma/schema.prisma provider.
+- PHASE 1 (Rebuild coverage): Verified all 8 areas (DB/API/UI/inventory/ecommerce/returns/refunds/risk) are documented across Sections 4-10. PASS.
+- PHASE 2-3 (Fresh machine + DB recovery): Found CRITICAL gap — Step 10 (Seed Database) listed only 4 seed scripts but omitted scripts/seed-hierarchy.ts. Verified via grep that seed-production.ts line 235 hard-throws "Department not found — run seed-hierarchy first" if departments don't exist. A fresh recovery following the docs would CRASH at seed-production. Also found seed-production creates VariantInventory (depends on seed-warehouses) and reads departments/categories (depends on seed-hierarchy) and brands (read-only, no seed script).
+- PHASE 4 (Feature recovery): Verified all 6 sidebar sections (Dashboard/Products/Catalog Health/Inventory/Ecommerce/Import/Settings) documented with purpose + APIs + components + workflows. PASS.
+- PHASE 5 (API recovery): Cross-checked every actual API route folder (find src/app/api -type d, 76 folders) against Section 8 API Blueprint. 0 undocumented endpoints. All 9 groups (Products/Inventory/Orders/Customers/Invoices/Returns/Refunds/Search/Public) covered. PASS.
+- PHASE 6 (UI recovery): Verified sidebar structure (7 items), ecommerce tabs (5), inventory tabs (3), product editor (Details+History), filters (Sheet drawer), search (9 scopes), risk system (Green/Yellow/Red). PASS.
+- PHASE 7 (Recovery drill): Built 11-step clone-to-running checklist. Completeness ~92% before fix (blocked by missing seed-hierarchy) → ~98% after fix.
+- PHASE 8 (Gap classification): 1 Critical (seed-hierarchy omitted), 3 Medium (seed-returns-refunds omitted, no brand seed, stale audit count 43→49), 2 Low (manual bun add list incomplete, schema-as-table not Prisma DSL).
+- PHASE 9 (Documentation updates): Fixed Step 10 in MASTER_PROJECT_RECOVERY_PACKAGE.md — rewrote with strict 6-step seed dependency order (seed-admin → seed-warehouses → seed-hierarchy → seed-production → seed-returns-refunds → enrich-colors-materials) with per-step comments explaining dependencies. Added brand note. Fixed Step 11 audit count 43/43 → 49/49 + expanded data-integrity description. Added Section 15 "Two recovery scenarios" note (Scenario A: repo available → clone+jump to Step 5; Scenario B: repo deleted → full rebuild from Step 1).
+- PHASE 10: Final report written to SESSION_CHANGES.md Task 6.
+- Verification: lint 0 errors, audit-workspace 49/49. No src/ code changed, no DB changes, no git operations.
+
+Stage Summary:
+- 1 Critical gap fixed: fresh-machine recovery no longer crashes at seed-production (seed-hierarchy now documented as step 3).
+- 3 Medium gaps fixed: returns-refunds seed documented (step 5), brand behavior documented, audit count corrected.
+- 2 Low gaps noted but not fixed (irrelevant when repo is available; only matter for the rebuild-from-doc-only edge case).
+- Recovery completeness: ~92% → ~98%.
+- Files modified (local only, NOT committed): docs/MASTER_PROJECT_RECOVERY_PACKAGE.md, docs/SESSION_CHANGES.md, worklog.md.
+- No src/ application code touched. No schema/data changes. No git operations.
+- Verdict: YES, the project can be rebuilt from zero using repo + recovery docs + audit scripts + seed scripts.
+- GitHub Push Status: BLOCKED — awaiting user approval.

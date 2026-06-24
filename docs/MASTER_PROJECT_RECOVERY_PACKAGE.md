@@ -1275,6 +1275,16 @@ Settings
 
 ## SECTION 15 — REBUILD GUIDE
 
+> **Two recovery scenarios:**
+> - **Scenario A (repo available — the normal case):** `git clone <repo> && cd pim-studio`,
+>   then jump to **Step 5** (the code, `package.json`, `prisma/schema.prisma`, and all
+>   `scripts/` are already in the repo). Run `bun install`, create `.env`, `db:push`, seed, run.
+> - **Scenario B (repo deleted — rebuild from this document):** Start at **Step 1** below,
+>   `bun init`, install every dependency manually (Step 2), recreate the schema from
+>   Section 7, recreate lib/API/UI files from Sections 4–9, then seed + run.
+>
+> Steps 1–4 below apply ONLY to Scenario B. Steps 5–11 apply to BOTH scenarios.
+
 ### Step 1: Initialize Project
 
 ```bash
@@ -1382,19 +1392,58 @@ Create in this order:
 
 ### Step 10: Seed Database
 
+The seed scripts have a **strict dependency order** — each script reads records created by
+the previous one and will throw if a prerequisite is missing. Run them EXACTLY in this order:
+
 ```bash
-bun run scripts/seed-admin.ts        # Admin user
-bun run scripts/seed-warehouses.ts   # Showroom + Basement
-bun run scripts/seed-production.ts   # 40 products + 25 customers + 50 orders + 36 invoices
-bun run scripts/enrich-colors-materials.ts  # Colors + materials
+# 1. Admin user (independent — no prerequisites)
+bun run scripts/seed-admin.ts
+#   → creates admin@pim.local / Pim@Admin2025! (super-admin)
+
+# 2. Warehouse locations (independent — no prerequisites)
+bun run scripts/seed-warehouses.ts
+#   → creates SHOWROOM + BASEMENT + MAIN warehouses (needed by seed-production
+#     for VariantInventory rows that reference warehouseId)
+
+# 3. Department → Category hierarchy (independent — no prerequisites)
+bun run scripts/seed-hierarchy.ts
+#   → creates 3 departments (Houseware, Supermarket Equipment, Warehouse Equipment)
+#     + 11 categories. CRITICAL: seed-production.ts hard-throws
+#     "Department not found — run seed-hierarchy first" if this step is skipped.
+
+# 4. Core production dataset (depends on steps 2 + 3)
+bun run scripts/seed-production.ts
+#   → 40 products (with ProductVariant + VariantInventory) + 25 customers
+#     + 50 orders + 36 invoices. Reads departments/categories from step 3 and
+#     warehouses from step 2.
+
+# 5. Returns + Refunds (depends on step 4 — needs orders + invoices + customers)
+bun run scripts/seed-returns-refunds.ts
+#   → 18 returns (5 requested, 5 approved, 5 received, 3 rejected) +
+#     18 refunds (5 pending, 5 approved, 5 refunded, 3 rejected).
+#     5 received returns are auto-restocked. 4 customers escalated to Yellow,
+#     1 to Red. Without this step the Returns/Refunds tabs are empty (functional
+#     but not demonstrable).
+
+# 6. Enrich product colors + materials (depends on step 4 — needs products)
+bun run scripts/enrich-colors-materials.ts
+#   → infers colors + materials from product names so the advanced filters
+#     on the Products page have data to filter on.
 ```
+
+> **Brand note:** There is no brand seed script. `seed-production.ts` references
+> brand slugs (tefal, pyrex, camel) for ~5 products but reads them read-only —
+> if the brands don't exist, those products get `brandId = null` (graceful, not
+> an error). Brands are managed via Settings → Catalog (no dedicated seed). To
+> populate brands on a fresh DB, create them via the UI or a one-off script.
 
 ### Step 11: Verify
 
 ```bash
 bun run lint                         # 0 errors
-bun run scripts/audit-workspace.ts   # 43/43 passed
-bun run scripts/data-integrity.ts    # 0 issues
+bun run scripts/audit-workspace.ts   # 49/49 passed (6 business-simulation regression checks included)
+bun run scripts/data-integrity.ts    # 0 issues (return validation, refund validation,
+                                      #   duplicate return #, duplicate refund # all 0)
 bun run dev                          # Server on localhost:3000
 ```
 
