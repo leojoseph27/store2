@@ -169,7 +169,7 @@ const CUSTOMERS: CustomerSeed[] = [
 // Order generation
 // ---------------------------------------------------------------------------
 type OrderStatus = 'pending' | 'processing' | 'packed' | 'shipped' | 'out-for-delivery' | 'delivered' | 'cancelled'
-type PaymentStatus = 'unpaid' | 'paid' | 'refunded' | 'partially-paid'
+type PaymentStatus = 'unpaid' | 'paid' | 'refunded'
 
 // Realistic order mix across 50 orders.
 // Dates spread across last 60 days: a few today, several this week, the rest older.
@@ -466,7 +466,7 @@ async function main() {
     if (status === 'cancelled') paymentStatus = 'refunded'
     else if (status === 'delivered' || status === 'shipped' || status === 'out-for-delivery') paymentStatus = 'paid'
     else if (status === 'packed') paymentStatus = 'paid'
-    else if (status === 'processing') paymentStatus = rng() < 0.5 ? 'paid' : 'partially-paid'
+    else if (status === 'processing') paymentStatus = 'paid'
     else if (status === 'pending') paymentStatus = 'unpaid'
 
     const orderNumber = `ORD-${orderDate.getFullYear()}${String(orderDate.getMonth() + 1).padStart(2, '0')}${String(orderDate.getDate()).padStart(2, '0')}-${String(orderSeq).padStart(4, '0')}`

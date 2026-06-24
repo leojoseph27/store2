@@ -46,3 +46,36 @@
 - Refunds filter chips: ✅ All/Pending/Approved/Rejected/Refunded
 - Stock restoration: ✅ 5 received returns restocked (verified via ledger entries)
 - Customer risk: ✅ 4 yellow + 1 red (from returns/refunds activity)
+
+---
+
+## Date: 2026-06-24 (Task 2)
+
+## Task: Payment Status Simplification — Remove "Partially Paid"
+
+### Files Modified
+- `src/components/pim/ecommerce-view.tsx` — Removed `partially_paid` from PaymentStatus type, paymentStatusTone map, invoiceStatusTone map, and prettyPayment function
+- `scripts/seed-production.ts` — Removed `partially-paid` from PaymentStatus type and seed generator logic
+
+### Features Affected
+- **Orders**: Payment status now supports only: Unpaid, Paid, Refunded
+- **Invoices**: Invoice status tone map no longer includes `partial`
+- **Seed scripts**: Future seeds will not generate partially-paid orders
+
+### Database Changes
+- 3 orders converted from `partially-paid` → `unpaid`:
+  - ORD-20260624-0003
+  - ORD-20260624-0004
+  - ORD-20260619-0016
+
+### Regression Risk
+- **LOW** — Only type definitions and tone maps were modified. No business logic changes.
+- The 3 affected orders are now `unpaid` which is a valid status.
+- All other payment statuses (paid, refunded) are unchanged.
+
+### Test Results
+- Lint: ✅ PASS (0 errors)
+- audit-workspace: ✅ PASS (43/43)
+- data-integrity: ✅ PASS (0 issues)
+- API: ✅ No order returns partially_paid or partial
+- Browser: ✅ Orders tab shows only Unpaid(6), Paid(36), Refunded(8) — no Partially Paid

@@ -90,7 +90,7 @@ type OrderStatus =
   | 'delivered'
   | 'cancelled'
 
-type PaymentStatus = 'paid' | 'unpaid' | 'partially_paid' | 'refunded'
+type PaymentStatus = 'paid' | 'unpaid' | 'refunded'
 type RiskLevel = 'green' | 'yellow' | 'red'
 
 interface OrderItem {
@@ -180,7 +180,7 @@ interface Invoice {
   customerName: string | null
   invoiceDate: string
   amount: number
-  status: 'paid' | 'unpaid' | 'partial' | 'refunded' | 'overdue' | 'draft' | 'issued'
+  status: 'paid' | 'unpaid' | 'refunded' | 'overdue' | 'draft' | 'issued'
   notes?: string | null
   items?: OrderItem[]
 }
@@ -215,14 +215,12 @@ const orderStatusTone: Record<OrderStatus, string> = {
 const paymentStatusTone: Record<PaymentStatus, string> = {
   paid: 'border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300',
   unpaid: 'border-rose-200 bg-rose-100 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300',
-  partially_paid: 'border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300',
   refunded: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
 }
 
 const invoiceStatusTone: Record<string, string> = {
   paid: 'border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300',
   unpaid: 'border-rose-200 bg-rose-100 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300',
-  partial: 'border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300',
   refunded: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
   overdue: 'border-rose-200 bg-rose-100 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300',
   draft: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300',
@@ -262,7 +260,6 @@ function prettyStatus(s: string): string {
 }
 
 function prettyPayment(s: PaymentStatus): string {
-  if (s === 'partially_paid') return 'Partially Paid'
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
