@@ -6,16 +6,36 @@ import type { Prisma } from '@prisma/client'
 
 const customerInclude = {
   _count: { select: { orders: true } },
+  // Fetch just the order fields needed to compute lastOrderDate /
+  // cancelledCount / refundedCount on the fly.  The Customer table has no
+  // lastOrderDate column, so these aggregates MUST be derived from orders.
+  orders: {
+    select: { orderDate: true, status: true, paymentStatus: true },
+    orderBy: { orderDate: 'desc' },
+  },
 } as const satisfies Prisma.CustomerInclude
 
 type CustomerWithCount = Prisma.CustomerGetPayload<{ include: typeof customerInclude }>
 
 function serialize(c: CustomerWithCount) {
+  // Derive lastOrderDate / cancelledCount / refundedCount from the orders
+  // relation so the frontend always shows consistent values.  A persisted
+  // column would drift; computing from orders keeps a single source of truth.
+  const nonCancelled = c.orders.filter((o) => o.status !== 'cancelled')
+  const lastOrder =
+    nonCancelled.length > 0
+      ? nonCancelled.reduce((max, o) => (o.orderDate > max ? o.orderDate : max), nonCancelled[0].orderDate)
+      : null
+  const cancelledCount = c.orders.filter((o) => o.status === 'cancelled').length
+  const refundedCount = c.orders.filter((o) => o.paymentStatus === 'refunded').length
   return {
     ...c,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
     riskFlaggedAt: c.riskFlaggedAt?.toISOString() ?? null,
+    lastOrderDate: lastOrder ? lastOrder.toISOString() : null,
+    cancelledCount,
+    refundedCount,
   }
 }
 

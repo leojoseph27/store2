@@ -1433,3 +1433,32 @@ Stage Summary:
 - Features NOT needed (ERP handles): stock reservations, warehouse transfers (UI removed), payment reconciliation, tax reports.
 - No code changed. No git operations.
 - GitHub Push Status: BLOCKED — awaiting user approval.
+
+---
+Task ID: data-integrity-global-search-audit
+Agent: main
+Task: Fix two production defects — (A) Global Search crashes with "Spread syntax requires ...iterable" for query "1001"; (B) Customer "Last Order" shows "—" despite having orders + spend. Audit + fix only. No commit, no push.
+
+Work Log:
+- PHASE 1-2 (Search repro): Read /api/search/route.ts. Found the API returns groups as NUMERIC COUNTS (groups.products = 1) not arrays. The frontend (global-search.tsx:235-237) does `const arr = g[k]; if (arr) ordered.push(...arr)` — spreading a truthy number crashes. Reproduced via DB query: q="1001" matches 1 product (ND-1001), so groups.products=1 (truthy number) → ...1 → crash.
+- PHASE 3 (Frontend audit): Found 2 unsafe spread sites — (1) runSearch flatten loop (line 237: `if (arr) ordered.push(...arr)`) and (2) groupEntries memo (line 345: `arr.length` on a number = undefined, filtered out, no crash but no grouped display). Also data.results fallback was not Array.isArray-guarded.
+- PHASE 4-5 (Customer audit): Wrote audit script. Found 24/25 customers have orders>0 but lastOrderDate=null. Root cause: the Customer schema has NO lastOrderDate field at all (verified via db record keys). The frontend references c.lastOrderDate (ecommerce-view.tsx:1319,1437) which is always undefined → shows "—". The example Nasser Al-Fulan has 2 orders (ORD-20260620-0014, ORD-20260604-0033) + KWD 474 spend but showed "—".
+- PHASE 6-7 (API+frontend mapping): customers/route.ts serializer returns ...c (raw fields, no lastOrderDate/cancelledCount/refundedCount). customers/[id]/route.ts returns ...c + orders array (sorted desc) but doesn't derive lastOrderDate. Frontend type (ecommerce-view.tsx:159-161) declares lastOrderDate?/cancelledCount?/refundedCount? but nothing populates them.
+- PHASE 8 (Aggregation): Confirmed totalOrders/totalSpend ARE derived from orders (orders/route.ts increments on create, decrements on cancel). But lastOrderDate was never derived — a missing aggregate, not a drift.
+- PHASE 9 (FIXES):
+  - Search API (src/app/api/search/route.ts): Rewrote to return groups as ARRAYS (products/orders/customers/invoices/categories/departments/barcodes/ndNumbers/itemCodes) + a separate `counts` object for badges. Added dedicated barcode/nd-number/item-code scopes that point to the parent product. Empty-query response returns all-empty arrays (never null/undefined/number).
+  - Search frontend (src/components/pim/global-search.tsx): Hardened the flatten loop with `if (Array.isArray(v)) ordered.push(...v)` and the results fallback with `Array.isArray(data.results)`. Hardened groupEntries memo with `Array.isArray(v) && v.length > 0`. Now safe against number/null/undefined/string/malformed payloads.
+  - Customer list serializer (src/app/api/customers/route.ts): Added orders select (orderDate/status/paymentStatus) to customerInclude. Serializer now derives lastOrderDate (MAX orderDate among non-cancelled), cancelledCount, refundedCount from orders — single source of truth, no drift.
+  - Customer detail serializer (src/app/api/customers/[id]/route.ts): Same derivation added.
+- PHASE 10 (Validation): Reproduced all 9 search terms (1001, ND-1001, barcode, partial barcode, item code, partial item code, customer name, phone, order#, invoice#) — all return arrays=true, no crash. Customer audit: 24/24 customers-with-orders now have lastOrderDate; 1 customer with 0 orders correctly null. Live HTTP API confirmed: /api/search?q=1001 returns groups.products as array; /api/customers returns lastOrderDate:"2026-06-20T09:41:00.000Z" for Nasser.
+- Browser proof: Logged in, opened global search, typed "1001" → results rendered (Product + Barcode + ND Number), NO "Spread syntax" error, no console errors. Opened Customers tab → Nasser's Last Order column shows "4d ago" (was "—"). Opened Nasser's detail dialog → "Last Order: 4d ago" + orders table with both order dates. Imran Khan (0 orders) correctly shows "—".
+- Lint: 0 errors after fixes.
+
+Stage Summary:
+- Issue A root cause: API returned groups as numbers; frontend spread them as arrays → crash.
+- Issue B root cause: Customer schema has no lastOrderDate field; serializers never derived it; frontend always saw undefined → "—".
+- Affected customers: 24 of 25 (all with orders). 1 customer (Imran Khan) correctly had no orders.
+- Files modified: src/app/api/search/route.ts, src/components/pim/global-search.tsx, src/app/api/customers/route.ts, src/app/api/customers/[id]/route.ts.
+- No schema changes, no migrations, no DB data changes (aggregates computed on-the-fly).
+- Lint: 0 errors. Browser: both defects verified fixed.
+- GitHub Push Status: BLOCKED — awaiting user approval.

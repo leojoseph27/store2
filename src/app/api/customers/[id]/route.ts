@@ -14,11 +14,24 @@ const customerInclude = {
 type CustomerWithOrders = Prisma.CustomerGetPayload<{ include: typeof customerInclude }>
 
 function serialize(c: CustomerWithOrders) {
+  // Derive lastOrderDate / cancelledCount / refundedCount from the orders
+  // relation (orders are already sorted by orderDate desc).  A persisted
+  // column would drift; computing from orders keeps a single source of truth.
+  const nonCancelled = c.orders.filter((o) => o.status !== 'cancelled')
+  const lastOrder =
+    nonCancelled.length > 0
+      ? nonCancelled.reduce((max, o) => (o.orderDate > max ? o.orderDate : max), nonCancelled[0].orderDate)
+      : null
+  const cancelledCount = c.orders.filter((o) => o.status === 'cancelled').length
+  const refundedCount = c.orders.filter((o) => o.paymentStatus === 'refunded').length
   return {
     ...c,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
     riskFlaggedAt: c.riskFlaggedAt?.toISOString() ?? null,
+    lastOrderDate: lastOrder ? lastOrder.toISOString() : null,
+    cancelledCount,
+    refundedCount,
     orders: c.orders.map((o) => ({
       ...o,
       orderDate: o.orderDate.toISOString(),

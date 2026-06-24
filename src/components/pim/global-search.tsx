@@ -220,6 +220,12 @@ export function GlobalSearch() {
           const g = data.groups ?? {}
           setGroups(g)
           // Flatten groups in scope order so keyboard nav is predictable.
+          // DEFENSIVE: the API may return `groups` as either:
+          //   (a) arrays of results (preferred shape), or
+          //   (b) numeric counts (legacy/alternate shape).
+          // Spreading a number/string/null crashes with
+          // "Spread syntax requires ...iterable[Symbol.iterator] to be a function".
+          // Coerce every group value to a SearchResult[] before spreading.
           const ordered: SearchResult[] = []
           const groupKeys: (keyof SearchGroups)[] = [
             'products',
@@ -233,11 +239,11 @@ export function GlobalSearch() {
             'itemCodes',
           ]
           for (const k of groupKeys) {
-            const arr = g[k]
-            if (arr) ordered.push(...arr)
+            const v = g[k]
+            if (Array.isArray(v)) ordered.push(...v)
           }
           // If the API only returns `results`, use that.
-          if (ordered.length === 0 && data.results) {
+          if (ordered.length === 0 && Array.isArray(data.results)) {
             ordered.push(...data.results)
           }
           // Map API field names (label/sublabel) to UI field names (title/subtitle)
@@ -341,12 +347,12 @@ export function GlobalSearch() {
   const hasQuery = query.trim().length >= MIN_QUERY
   const showEmpty = hasQuery && !loading && !error && visibleResults.length === 0
   const groupEntries = useMemo(() => {
-    return (Object.entries(groups) as [keyof SearchGroups, SearchResult[]][])
-      .filter(([, arr]) => arr && arr.length > 0)
-      .map(([key, arr]) => ({
+    return (Object.entries(groups) as [keyof SearchGroups, unknown][])
+      .filter(([, v]) => Array.isArray(v) && (v as SearchResult[]).length > 0)
+      .map(([key, v]) => ({
         key,
         label: scopeLabelFromKey(key),
-        items: arr,
+        items: v as SearchResult[],
       }))
   }, [groups])
 
