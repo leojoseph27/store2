@@ -755,8 +755,14 @@ model Invoice {
 // ===========================================================================
 // Status flow: requested → approved → received → restocked
 //              (or rejected at any stage)
-// When a return is marked "received", the system auto-creates a 'return'
-// inventory transaction that restores stock to the warehouse.
+// When a return is marked "received" it enters the Inspection Queue (status
+// = received, inspectionStatus = pending).  Stock is NOT increased at receive.
+// Warehouse staff inspect the item and choose a disposition:
+//   restock          → increase sellable stock (inventory tx: return_restock)
+//   damaged          → no stock change (inventory tx: damaged_return)
+//   scrapped         → no stock change (inventory tx: scrapped_return)
+//   vendor_returned  → no stock change (inventory tx: vendor_return)
+// Only "restock" may modify showroom/basement/total stock.
 
 model Return {
   id              String   @id @default(cuid())
@@ -778,6 +784,15 @@ model Return {
   rejectedBy      String?
   rejectedAt      DateTime?
   rejectionReason String?
+  // ---- Inspection workflow (post-receive) ----
+  // After a return is Received it enters the Inspection Queue.  Warehouse staff
+  // inspect the physical item(s) and choose a disposition.  Only "restocked"
+  // may increase sellable stock.
+  //   pending | restocked | damaged | scrapped | vendor_returned
+  inspectionStatus   String   @default("pending")
+  inspectionNotes    String?
+  inspectedBy        String?
+  inspectedAt        DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -789,6 +804,7 @@ model Return {
   @@index([customerId])
   @@index([status])
   @@index([returnNumber])
+  @@index([inspectionStatus])
 }
 
 model ReturnItem {

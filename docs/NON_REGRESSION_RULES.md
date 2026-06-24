@@ -33,10 +33,11 @@ Returns and Refunds tabs are REQUIRED. They must not be removed.
 
 ## 3. Inventory Structure
 
-The Inventory view must have EXACTLY 3 tabs:
+The Inventory view must have EXACTLY 4 tabs:
 1. Stock Ledger
 2. Stock Movements
 3. Quick Stock Update
+4. Return Inspection
 
 **Prohibited:**
 - No "Transfers" tab (dead code removed)
@@ -71,10 +72,26 @@ For EVERY product:
 
 - Returns workflow: `requested → approved → received → restocked` (or `rejected`)
 - Refunds workflow: `pending → approved → refunded` (or `rejected`)
-- Return receive must auto-restock items with condition `new` or `opened`
-- Return receive must NOT restock items with condition `damaged` or `defective`
+- **Return receive must NOT increase stock** — received returns enter the Inspection Queue (inspectionStatus=pending)
+- **Only the "Restock" disposition may increase sellable stock** (via /api/returns/[id]/inspect with disposition=restock)
+- Damaged / Scrap / Vendor Return dispositions must NOT change stock levels
 - Every return/refund action must create an ActivityLog entry
 - Stock changes from returns must create InventoryTransaction ledger entries
+
+## 7.5. Return Inspection Workflow (NON-NEGOTIABLE)
+
+The return inspection workflow MUST follow this rule:
+
+RULE:
+Return receive (`POST /api/returns/[id]/receive`) must NEVER modify Product stock columns (shuwaikhShowroom, shuwaikhBasement, totalWarehouses) or VariantInventory.
+It must only set status=received + inspectionStatus=pending.
+
+RULE:
+Only the "restock" disposition (`POST /api/returns/[id]/inspect` with disposition=restock) may increase sellable stock.
+The "damaged", "scrap", and "vendor_return" dispositions must record an InventoryTransaction with quantityChanged=0 (no stock change).
+
+RULE:
+Every inspection action must create an ActivityLog entry with action=`return.inspected.<disposition>` and stamp inspectedBy + inspectedAt.
 
 ## 8. Order Stock Operations
 

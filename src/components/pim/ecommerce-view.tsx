@@ -302,6 +302,11 @@ interface ReturnRecord {
   rejectedBy: string | null
   rejectedAt: string | null
   rejectionReason: string | null
+  // Inspection workflow (post-receive)
+  inspectionStatus?: string | null
+  inspectionNotes?: string | null
+  inspectedBy?: string | null
+  inspectedAt?: string | null
   items?: ReturnItem[]
   customerName?: string | null
   orderNumber?: string | null
@@ -392,6 +397,23 @@ const returnStatusTone: Record<ReturnStatus, string> = {
   rejected: 'border-rose-200 bg-rose-100 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300',
   received: 'border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300',
   restocked: 'border-teal-200 bg-teal-100 text-teal-700 dark:border-teal-900/50 dark:bg-teal-950/40 dark:text-teal-300',
+}
+
+// Inspection disposition badge tones + labels (shown on Returns tab + detail dialog)
+const inspectionStatusTone: Record<string, string> = {
+  pending: 'border-amber-200 bg-amber-100 text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300',
+  restocked: 'border-emerald-200 bg-emerald-100 text-emerald-700 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300',
+  damaged: 'border-rose-200 bg-rose-100 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300',
+  scrapped: 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-300',
+  vendor_returned: 'border-violet-200 bg-violet-100 text-violet-700 dark:border-violet-900/50 dark:bg-violet-950/40 dark:text-violet-300',
+}
+
+const inspectionStatusLabel: Record<string, string> = {
+  pending: 'Pending Inspection',
+  restocked: 'Restocked',
+  damaged: 'Damaged',
+  scrapped: 'Scrapped',
+  vendor_returned: 'Vendor Returned',
 }
 
 const refundStatusTone: Record<RefundStatus, string> = {
@@ -2190,6 +2212,7 @@ function ReturnsTab() {
                     <TableHead>Customer</TableHead>
                     <TableHead>Date</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Inspection</TableHead>
                     <TableHead className="text-right">Items</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -2213,6 +2236,15 @@ function ReturnsTab() {
                         <Badge className={returnStatusTone[r.status]}>
                           {prettyStatus(r.status)}
                         </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {r.status === 'received' || r.status === 'restocked' ? (
+                          <Badge variant="outline" className={inspectionStatusTone[r.inspectionStatus] ?? ''}>
+                            {inspectionStatusLabel[r.inspectionStatus] ?? r.inspectionStatus}
+                          </Badge>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         {r.items?.length ?? 0}
@@ -2488,6 +2520,45 @@ function ReturnDetailDialog({
               </div>
             </div>
 
+            {/* Inspection result (post-receive) */}
+            {(ret.status === 'received' || ret.status === 'restocked') && ret.inspectionStatus && (
+              <Card className={cn('border', inspectionStatusTone[ret.inspectionStatus] ?? '')}>
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center gap-2 text-sm">
+                    Warehouse Inspection
+                    <Badge variant="outline" className={inspectionStatusTone[ret.inspectionStatus] ?? ''}>
+                      {inspectionStatusLabel[ret.inspectionStatus] ?? ret.inspectionStatus}
+                    </Badge>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-1 text-sm">
+                  {ret.inspectionStatus === 'pending' ? (
+                    <p className="text-muted-foreground">
+                      Return received by warehouse — pending inspection before any stock change.
+                      Items are <strong>not</strong> in sellable inventory until inspected &amp; marked &quot;Restock&quot;.
+                    </p>
+                  ) : (
+                    <>
+                      {ret.inspectedBy && (
+                        <div><span className="text-muted-foreground">Inspected by:</span> {ret.inspectedBy}</div>
+                      )}
+                      {ret.inspectedAt && (
+                        <div><span className="text-muted-foreground">Inspected at:</span> {formatRelative(ret.inspectedAt)}</div>
+                      )}
+                      {ret.inspectionNotes && (
+                        <div><span className="text-muted-foreground">Notes:</span> {ret.inspectionNotes}</div>
+                      )}
+                      <div className="pt-1 text-xs text-muted-foreground">
+                        {ret.inspectionStatus === 'restocked'
+                          ? '✓ Stock increased (sellable).'
+                          : '✗ Stock NOT increased (not sellable).'}
+                      </div>
+                    </>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
             {/* Audit trail */}
             <Card>
               <CardHeader className="pb-2">
@@ -2497,6 +2568,7 @@ function ReturnDetailDialog({
                 <AuditRow label="Requested" by={ret.requestedBy} at={ret.requestedAt} />
                 <AuditRow label="Approved" by={ret.approvedBy} at={ret.approvedAt} />
                 <AuditRow label="Received" by={ret.receivedBy} at={ret.receivedAt} />
+                <AuditRow label="Inspected" by={ret.inspectedBy} at={ret.inspectedAt} />
                 <AuditRow label="Restocked" by={ret.restockedBy} at={ret.restockedAt} />
                 <AuditRow label="Rejected" by={ret.rejectedBy} at={ret.rejectedAt} />
                 {ret.rejectionReason && (

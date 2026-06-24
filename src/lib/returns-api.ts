@@ -61,6 +61,7 @@ interface ReturnLike {
   restockedAt?: Date | null
   restockedBy?: string | null
   rejectedAt?: Date | null
+  inspectedAt?: Date | null
   createdAt: Date
   updatedAt: Date
   customer?: { firstName: string; lastName: string } | null
@@ -82,6 +83,7 @@ export function serializeReturn<T extends ReturnLike>(r: T) {
     receivedAt: r.receivedAt?.toISOString() ?? null,
     restockedAt: r.restockedAt?.toISOString() ?? null,
     rejectedAt: r.rejectedAt?.toISOString() ?? null,
+    inspectedAt: r.inspectedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
   }

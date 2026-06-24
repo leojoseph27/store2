@@ -7,8 +7,9 @@ import type { Prisma } from '@prisma/client'
 type ReturnWithRelations = Prisma.ReturnGetPayload<{ include: typeof returnInclude }>
 
 // GET /api/returns
-//   ?page=1&pageSize=50&status=requested&orderId=...&customerId=...&search=RET-2025
+//   ?page=1&pageSize=50&status=requested&inspectionStatus=pending&orderId=...&customerId=...&search=RET-2025
 // Returns paginated returns with the parent order + customer + items attached.
+// inspectionStatus filter supports: pending | restocked | damaged | scrapped | vendor_returned
 export async function GET(req: NextRequest) {
   const user = await getCurrentUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -17,12 +18,14 @@ export async function GET(req: NextRequest) {
   const page = Math.max(1, Number(params.get('page') ?? '1'))
   const pageSize = Math.min(200, Math.max(1, Number(params.get('pageSize') ?? '50')))
   const status = params.get('status')?.trim() || undefined
+  const inspectionStatus = params.get('inspectionStatus')?.trim() || undefined
   const orderId = params.get('orderId')?.trim() || undefined
   const customerId = params.get('customerId')?.trim() || undefined
   const search = params.get('search')?.trim() || undefined
 
   const where: Record<string, unknown> = { AND: [] }
   if (status) (where.AND as unknown[]).push({ status })
+  if (inspectionStatus) (where.AND as unknown[]).push({ inspectionStatus })
   if (orderId) (where.AND as unknown[]).push({ orderId })
   if (customerId) (where.AND as unknown[]).push({ customerId })
   if (search) (where.AND as unknown[]).push({ returnNumber: { contains: search } })

@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react'
 import {
   Warehouse as WarehouseIcon,
   ClipboardList,
+  ClipboardCheck,
   TrendingUp,
   AlertTriangle,
   PackageX,
@@ -18,6 +19,10 @@ import {
   Minus,
   CheckCircle2,
   Clock,
+  RotateCcw,
+  Ban,
+  Scissors,
+  Truck,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -163,7 +168,7 @@ export function InventoryView() {
       {/* Top stocked products */}
       <TopStocked dashboard={dashboard} loading={loading} />
 
-      {/* Tabs: Stock Ledger / Stock Movements / Quick Stock Update */}
+      {/* Tabs: Stock Ledger / Stock Movements / Quick Stock Update / Return Inspection */}
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="stock" className="gap-1.5">
@@ -178,6 +183,10 @@ export function InventoryView() {
             <WarehouseIcon className="h-4 w-4" />
             Quick Stock Update
           </TabsTrigger>
+          <TabsTrigger value="inspection" className="gap-1.5">
+            <ClipboardCheck className="h-4 w-4" />
+            Return Inspection
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="stock">
           <LedgerTab refreshKey={refreshKey} />
@@ -187,6 +196,9 @@ export function InventoryView() {
         </TabsContent>
         <TabsContent value="quick-stock">
           <QuickStockUpdate />
+        </TabsContent>
+        <TabsContent value="inspection">
+          <ReturnInspectionTab onChanged={bump} />
         </TabsContent>
       </Tabs>
     </div>
@@ -839,5 +851,494 @@ function AdjustmentsTab({ onChanged }: { onChanged: () => void }) {
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Return Inspection Queue
+// ---------------------------------------------------------------------------
+// Shows every received return awaiting warehouse inspection (status=received,
+// inspectionStatus=pending) PLUS recently-inspected returns for context.
+// Warehouse staff choose a disposition per return:
+//   Restock (sellable)   → increases showroom + total stock
+//   Damaged (not sellable) → no stock change
+//   Scrap (discarded)      → no stock change
+//   Return to Vendor       → no stock change
+// Only "Restock" may affect sellable inventory.
+
+interface InspectionReturn {
+  id: string
+  returnNumber: string
+  status: string
+  inspectionStatus: string
+  inspectionNotes?: string | null
+  inspectedBy?: string | null
+  inspectedAt?: string | null
+  receivedAt?: string | null
+  receivedBy?: string | null
+  reason: string
+  customerName?: string | null
+  orderNumber?: string | null
+  items: {
+    id: string
+    productName: string
+    quantity: number
+    condition: string
+    restocked: boolean
+    productId?: string | null
+  }[]
+}
+
+const INSPECTION_STATUS_TONE: Record<string, string> = {
+  pending: 'border-amber-200 bg-amber-50 text-amber-700',
+  restocked: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  damaged: 'border-rose-200 bg-rose-50 text-rose-700',
+  scrapped: 'border-slate-200 bg-slate-100 text-slate-600',
+  vendor_returned: 'border-violet-200 bg-violet-50 text-violet-700',
+}
+
+const INSPECTION_STATUS_LABEL: Record<string, string> = {
+  pending: 'Pending Inspection',
+  restocked: 'Restocked',
+  damaged: 'Damaged',
+  scrapped: 'Scrapped',
+  vendor_returned: 'Vendor Returned',
+}
+
+function ReturnInspectionTab({ onChanged }: { onChanged: () => void }) {
+  const [filter, setFilter] = useState<'pending' | 'all' | 'restocked' | 'damaged' | 'scrapped' | 'vendor_returned'>('pending')
+  const [rows, setRows] = useState<InspectionReturn[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [acting, setActing] = useState<string | null>(null)
+  const [dialogReturn, setDialogReturn] = useState<InspectionReturn | null>(null)
+
+  const fetchRows = useCallback(async () => {
+    setLoading(true)
+    try {
+      const params: Record<string, string> = { pageSize: '100' }
+      if (filter === 'pending') {
+        params.status = 'received'
+        params.inspectionStatus = 'pending'
+      } else if (filter === 'all') {
+        // no filter
+      } else {
+        params.inspectionStatus = filter
+      }
+      const qs = new URLSearchParams(params).toString()
+      const res = await api.listReturns(Object.fromEntries(new URLSearchParams(qs)))
+      setRows((res.data as unknown as InspectionReturn[]) ?? [])
+      setTotal(res.total)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed to load inspection queue')
+    } finally {
+      setLoading(false)
+    }
+  }, [filter])
+
+  useEffect(() => {
+    fetchRows()
+  }, [fetchRows])
+
+  const handleDisposition = useCallback(
+    async (
+      ret: InspectionReturn,
+      disposition: 'restock' | 'damaged' | 'scrap' | 'vendor_return',
+      notes?: string,
+    ) => {
+      setActing(ret.id)
+      try {
+        await api.inspectReturn(ret.id, disposition, notes)
+        toast.success(
+          `Return ${ret.returnNumber} → ${INSPECTION_STATUS_LABEL[DISPOSITION_TO_STATUS[disposition]]}`,
+        )
+        setDialogReturn(null)
+        fetchRows()
+        onChanged()
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : 'Inspection failed')
+      } finally {
+        setActing(null)
+      }
+    },
+    [fetchRows, onChanged],
+  )
+
+  const pendingCount = rows.filter((r) => r.inspectionStatus === 'pending').length
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ClipboardCheck className="h-4 w-4 text-amber-600" />
+              Return Inspection Queue
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Received returns awaiting warehouse inspection. Only &quot;Restock&quot; increases sellable stock.
+            </CardDescription>
+          </div>
+          <div className="flex items-center gap-2">
+            <Select value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
+              <SelectTrigger className="h-8 w-[180px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="pending">Pending Inspection</SelectItem>
+                <SelectItem value="all">All Returns</SelectItem>
+                <SelectItem value="restocked">Restocked</SelectItem>
+                <SelectItem value="damaged">Damaged</SelectItem>
+                <SelectItem value="scrapped">Scrapped</SelectItem>
+                <SelectItem value="vendor_returned">Vendor Returned</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={fetchRows} disabled={loading}>
+              <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+              Refresh
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        {loading ? (
+          <div className="space-y-2 p-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-14 w-full" />
+            ))}
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+            <CheckCircle2 className="h-8 w-8 text-emerald-500" />
+            <p className="text-sm font-medium">
+              {filter === 'pending' ? 'No returns pending inspection' : 'No returns in this view'}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {filter === 'pending'
+                ? 'All received returns have been inspected.'
+                : 'Try a different filter.'}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Return #</TableHead>
+                  <TableHead>Order #</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Items</TableHead>
+                  <TableHead>Received</TableHead>
+                  <TableHead>Age</TableHead>
+                  <TableHead>Inspection</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((r) => {
+                  const ageDays = r.receivedAt
+                    ? Math.floor((Date.now() - new Date(r.receivedAt).getTime()) / 86400000)
+                    : null
+                  return (
+                    <TableRow key={r.id}>
+                      <TableCell className="font-mono text-xs">{r.returnNumber}</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {r.orderNumber ?? '—'}
+                      </TableCell>
+                      <TableCell className="text-sm">{r.customerName ?? '—'}</TableCell>
+                      <TableCell className="text-sm">
+                        {r.items.length} item{r.items.length === 1 ? '' : 's'}
+                        <span className="text-xs text-muted-foreground">
+                          {' '}({r.items.reduce((s, it) => s + it.quantity, 0)} qty)
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {r.receivedAt ? formatRelative(r.receivedAt) : '—'}
+                      </TableCell>
+                      <TableCell>
+                        {ageDays !== null ? (
+                          <span className={cn('text-xs font-medium', ageDays >= 3 ? 'text-rose-600' : ageDays >= 1 ? 'text-amber-600' : 'text-muted-foreground')}>
+                            {ageDays}d
+                          </span>
+                        ) : '—'}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={INSPECTION_STATUS_TONE[r.inspectionStatus] ?? ''}>
+                          {INSPECTION_STATUS_LABEL[r.inspectionStatus] ?? r.inspectionStatus}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {r.inspectionStatus === 'pending' ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="gap-1.5"
+                            onClick={() => setDialogReturn(r)}
+                            disabled={acting === r.id}
+                          >
+                            {acting === r.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ClipboardCheck className="h-3.5 w-3.5" />}
+                            Inspect
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="gap-1.5"
+                            onClick={() => setDialogReturn(r)}
+                          >
+                            View
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+            <div className="border-t px-4 py-2 text-xs text-muted-foreground">
+              Showing {rows.length} of {total} returns
+              {pendingCount > 0 && filter !== 'pending' && (
+                <span className="ml-2 font-medium text-amber-600">{pendingCount} pending</span>
+              )}
+            </div>
+          </div>
+        )}
+      </CardContent>
+
+      <InspectionDialog
+        ret={dialogReturn}
+        acting={acting === dialogReturn?.id}
+        onClose={() => setDialogReturn(null)}
+        onDecide={handleDisposition}
+      />
+    </Card>
+  )
+}
+
+const DISPOSITION_TO_STATUS: Record<'restock' | 'damaged' | 'scrap' | 'vendor_return', string> = {
+  restock: 'restocked',
+  damaged: 'damaged',
+  scrap: 'scrapped',
+  vendor_return: 'vendor_returned',
+}
+
+function InspectionDialog({
+  ret,
+  acting,
+  onClose,
+  onDecide,
+}: {
+  ret: InspectionReturn | null
+  acting: boolean
+  onClose: () => void
+  onDecide: (
+    ret: InspectionReturn,
+    disposition: 'restock' | 'damaged' | 'scrap' | 'vendor_return',
+    notes?: string,
+  ) => void
+}) {
+  if (!ret) return null
+  return <InspectionDialogInner key={ret.id} ret={ret} acting={acting} onClose={onClose} onDecide={onDecide} />
+}
+
+function InspectionDialogInner({
+  ret,
+  acting,
+  onClose,
+  onDecide,
+}: {
+  ret: InspectionReturn
+  acting: boolean
+  onClose: () => void
+  onDecide: (
+    ret: InspectionReturn,
+    disposition: 'restock' | 'damaged' | 'scrap' | 'vendor_return',
+    notes?: string,
+  ) => void
+}) {
+  const [notes, setNotes] = useState('')
+  const isPending = ret.inspectionStatus === 'pending'
+
+  return (
+    <Dialog open={!!ret} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <ClipboardCheck className="h-5 w-5 text-amber-600" />
+            {ret.returnNumber}
+          </DialogTitle>
+          <DialogDescription>
+            {isPending
+              ? 'Inspect the returned items and choose a disposition. Only "Restock" increases sellable stock.'
+              : `Inspection complete — ${INSPECTION_STATUS_LABEL[ret.inspectionStatus]}`}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          {/* Summary */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <SummaryCell label="Order" value={ret.orderNumber ?? '—'} />
+            <SummaryCell label="Customer" value={ret.customerName ?? '—'} />
+            <SummaryCell label="Received" value={ret.receivedAt ? formatRelative(ret.receivedAt) : '—'} />
+            <SummaryCell label="Received By" value={ret.receivedBy ?? '—'} />
+          </div>
+
+          {/* Items */}
+          <div>
+            <h4 className="mb-2 text-sm font-medium">Returned Items</h4>
+            <div className="overflow-hidden rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product</TableHead>
+                    <TableHead className="text-right">Qty</TableHead>
+                    <TableHead>Condition</TableHead>
+                    <TableHead>Restocked</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {ret.items.map((it) => (
+                    <TableRow key={it.id}>
+                      <TableCell className="text-sm">{it.productName}</TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">{it.quantity}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-xs capitalize">{it.condition}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        {it.restocked ? (
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+
+          {/* Inspection notes */}
+          {isPending && (
+            <div>
+              <Label htmlFor="inspection-notes" className="text-sm">Inspection Notes</Label>
+              <Textarea
+                id="inspection-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="e.g. Packaging intact, item tested and working. / Item scratched, not sellable."
+                className="mt-1"
+                rows={2}
+              />
+            </div>
+          )}
+
+          {/* Existing inspection result */}
+          {!isPending && (
+            <Card className="border-muted">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">Inspection Result</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1 text-sm">
+                <div>
+                  <span className="text-muted-foreground">Disposition:</span>{' '}
+                  <Badge variant="outline" className={INSPECTION_STATUS_TONE[ret.inspectionStatus] ?? ''}>
+                    {INSPECTION_STATUS_LABEL[ret.inspectionStatus] ?? ret.inspectionStatus}
+                  </Badge>
+                </div>
+                {ret.inspectedBy && (
+                  <div><span className="text-muted-foreground">Inspected by:</span> {ret.inspectedBy}</div>
+                )}
+                {ret.inspectedAt && (
+                  <div><span className="text-muted-foreground">Inspected at:</span> {formatRelative(ret.inspectedAt)}</div>
+                )}
+                {ret.inspectionNotes && (
+                  <div><span className="text-muted-foreground">Notes:</span> {ret.inspectionNotes}</div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Disposition buttons */}
+          {isPending && (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <DispositionButton
+                icon={RotateCcw}
+                label="Restock"
+                description="Sellable"
+                tone="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                disabled={acting}
+                onClick={() => onDecide(ret, 'restock', notes)}
+              />
+              <DispositionButton
+                icon={Ban}
+                label="Damaged"
+                description="Not sellable"
+                tone="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                disabled={acting}
+                onClick={() => onDecide(ret, 'damaged', notes)}
+              />
+              <DispositionButton
+                icon={Scissors}
+                label="Scrap"
+                description="Discard"
+                tone="border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200"
+                disabled={acting}
+                onClick={() => onDecide(ret, 'scrap', notes)}
+              />
+              <DispositionButton
+                icon={Truck}
+                label="Vendor"
+                description="Warranty claim"
+                tone="border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100"
+                disabled={acting}
+                onClick={() => onDecide(ret, 'vendor_return', notes)}
+              />
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function SummaryCell({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md border bg-muted/30 p-3">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="mt-0.5 truncate font-semibold text-sm tabular-nums">{value}</p>
+    </div>
+  )
+}
+
+function DispositionButton({
+  icon: Icon,
+  label,
+  description,
+  tone,
+  disabled,
+  onClick,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  label: string
+  description: string
+  tone: string
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        'flex flex-col items-center gap-1 rounded-md border px-3 py-3 text-center transition-colors disabled:opacity-50',
+        tone,
+      )}
+    >
+      <Icon className="h-5 w-5" />
+      <span className="text-sm font-medium">{label}</span>
+      <span className="text-[10px] opacity-80">{description}</span>
+    </button>
   )
 }

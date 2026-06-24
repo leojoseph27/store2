@@ -58,6 +58,7 @@ async function main() {
   check('Stock Ledger tab', inventory.includes('Stock Ledger'))
   check('Stock Movements tab', inventory.includes('Stock Movements'))
   check('Quick Stock Update tab', inventory.includes('Quick Stock Update'))
+  check('Return Inspection tab', inventory.includes('Return Inspection') && inventory.includes('value="inspection"'))
   check('No Transfers tab', !inventory.includes('TabsTrigger value="transfers"'))
 
   // 4. Dead ERP code removed
@@ -175,6 +176,46 @@ async function main() {
     'Refund number retry count >= 20',
     refundAttempts !== null && refundAttempts >= 20,
     refundAttempts !== null ? `found ${refundAttempts} attempts` : undefined,
+  )
+
+  // 12. Return Inspection Workflow regression checks
+  // These protect the inspection workflow: receive must NOT touch stock, only
+  // the inspect endpoint with disposition=restock may increase stock.
+  console.log('\n--- Return Inspection Workflow Checks ---')
+  const receiveRoute = readFile('src/app/api/returns/[id]/receive/route.ts')
+  const inspectRoute = readFile('src/app/api/returns/[id]/inspect/route.ts')
+  check(
+    'Return receive does NOT modify stock columns',
+    !receiveRoute.includes('shuwaikhShowroom:') && !receiveRoute.includes('totalWarehouses:'),
+    'receive route must not write Product stock columns',
+  )
+  check(
+    'Return receive does NOT create stock-in ledger',
+    !receiveRoute.includes("type: 'stock-in'"),
+    'receive route must not create stock-in InventoryTransaction',
+  )
+  check(
+    'Return receive sets inspectionStatus=pending',
+    receiveRoute.includes("inspectionStatus: 'pending'"),
+    'receive route must set inspectionStatus=pending',
+  )
+  check(
+    'Inspect endpoint exists',
+    inspectRoute.length > 0 && inspectRoute.includes('disposition'),
+    'src/app/api/returns/[id]/inspect/route.ts must exist and accept disposition',
+  )
+  check(
+    'Inspect endpoint supports 4 dispositions',
+    inspectRoute.includes("'restock'") &&
+      inspectRoute.includes("'damaged'") &&
+      inspectRoute.includes("'scrap'") &&
+      inspectRoute.includes("'vendor_return'"),
+    'inspect route must support restock | damaged | scrap | vendor_return',
+  )
+  check(
+    'Inventory Return Inspection tab exists',
+    inventory.includes('ReturnInspectionTab'),
+    'inventory-view.tsx must render the ReturnInspectionTab',
   )
 
   // Summary

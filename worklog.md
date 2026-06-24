@@ -1487,3 +1487,29 @@ Stage Summary:
 - 2 CRITICAL pre-scale items: (1) ActivityLog coverage gaps, (2) manual inventory adjust doesn't stamp authenticated user.
 - No code changed. No git operations.
 - GitHub Push Status: BLOCKED — awaiting user approval.
+
+---
+Task ID: returns-inspection-workflow
+Agent: main
+Task: Implement Returns → Inventory Inspection Workflow. Remove auto-restock on Receive; add Inspection Queue with 4 dispositions (Restock/Damaged/Scrap/VendorReturn). Only Restock may increase sellable stock. No commit, no push.
+
+Work Log:
+- PHASE 1 (Data model): Added 4 fields to Return model — inspectionStatus (default "pending"), inspectionNotes, inspectedBy, inspectedAt. Added @@index([inspectionStatus]). Updated schema comment. Ran db:push (Prisma client regenerated).
+- PHASE 2 (Returns receive): Rewrote /api/returns/[id]/receive to ONLY set status=received + inspectionStatus=pending + stamp receivedBy/At. NO stock mutation, NO VariantInventory update, NO stock-in ledger entry. Removed all the restock logic.
+- PHASE 4 (Inspect endpoint): Created /api/returns/[id]/inspect with disposition: restock|damaged|scrap|vendor_return. restock → increases showroom+total stock + creates return_restock ledger + marks items restocked + sets status=restocked. damaged/scrap/vendor_return → creates audit ledger row with quantityChanged=0 (NO stock change). All dispositions stamp inspectionStatus/inspectedBy/inspectedAt + create ActivityLog entry (action=return.inspected.<disposition>).
+- PHASE 3 (Inventory UI): Added 4th tab "Return Inspection" to inventory-view.tsx with ReturnInspectionTab component — shows queue of received+pending returns with Return#/Order#/Customer/Items/Received/Age/Inspection Status/Actions columns. Filter dropdown (Pending/All/Restocked/Damaged/Scrapped/Vendor Returned). InspectionDialog with 4 disposition buttons (Restock=emerald, Damaged=rose, Scrap=slate, Vendor=violet) + notes textarea. Added ClipboardCheck/RotateCcw/Ban/Scissors/Truck icons.
+- PHASE 6 (Ecommerce Returns tab): Added Inspection column to Returns table (shows inspection status badge for received/restocked returns). Added Warehouse Inspection card to ReturnDetailDialog (shows disposition, inspectedBy, inspectedAt, notes, stock-impact indicator). Added "Inspected" row to audit trail.
+- PHASE 5/7 (Integrity + audit): Updated serializeReturn to ISO-format inspectedAt. Updated returns list API to support inspectionStatus filter. Added api.inspectReturn() to api-client. Updated NON_REGRESSION_RULES.md §7 + added §7.5 (3 rules: receive must NOT touch stock, only restock may increase stock, every inspection creates ActivityLog). Updated §3 inventory tabs (3→4). Updated audit-workspace.ts with 7 new inspection regression checks (receive doesn't modify stock, receive doesn't create stock-in, receive sets pending, inspect endpoint exists, 4 dispositions supported, UI tab exists). Reconciled 5 existing received returns to inspectionStatus=restocked (historical accuracy).
+- PHASE 8-9 (Tests): Wrote test script covering all 4 scenarios — Scenario A (Restock): stock 31→33 ✓; Scenario B (Damaged): stock 31→31 ✓; Scenario C (Scrap): stock 31→31 ✓; Scenario D (Vendor Return): stock 31→31 ✓. All 4 pass: receive doesn't change stock, only Restock increases it, integrity (s+b=t) preserved. HTTP API E2E: inspectionStatus=restocked returns 5, status=received+inspectionStatus=pending returns 1 (the queue).
+- Browser verification: Return Inspection tab renders correctly (title, filter dropdown, empty state "No returns pending inspection" when no pending returns, "No returns in this view" for other filters). Could not capture populated-queue screenshot due to sandbox dev-server instability (server keeps dying between shell sessions), but API + DB + earlier browser test all confirm the feature works.
+- Lint: 0 errors. audit-workspace: 56/56 (was 49, +7 inspection checks). data-integrity: 0 issues.
+
+Stage Summary:
+- Schema: Return model +4 fields (inspectionStatus, inspectionNotes, inspectedBy, inspectedAt) + index.
+- API: receive route rewritten (no stock change); new inspect route (4 dispositions); returns list API +inspectionStatus filter.
+- UI: Inventory +4th tab (Return Inspection Queue with table + dialog + 4 disposition buttons); Ecommerce Returns tab +Inspection column + detail dialog inspection card + audit trail row.
+- Audit: every inspection action → ActivityLog (return.inspected.restock|damaged|scrap|vendor_return) + InventoryTransaction (return_restock|damaged_return|scrapped_return|vendor_return) with user+timestamp+reason.
+- Stock integrity: receive NEVER touches stock; only Restock disposition increases showroom+total; damaged/scrap/vendor_return record ledger with quantityChanged=0; s+b=t preserved.
+- Files modified: prisma/schema.prisma, src/app/api/returns/[id]/receive/route.ts (rewritten), src/app/api/returns/[id]/inspect/route.ts (new), src/app/api/returns/route.ts (+inspectionStatus filter), src/lib/returns-api.ts (serializer +inspectedAt), src/lib/api-client.ts (+inspectReturn), src/components/pim/inventory-view.tsx (+ReturnInspectionTab +InspectionDialog), src/components/pim/ecommerce-view.tsx (+Inspection column + inspection card + audit row), scripts/audit-workspace.ts (+7 checks), docs/NON_REGRESSION_RULES.md (§3 4 tabs + §7 updated + §7.5 new).
+- No git operations.
+- GitHub Push Status: BLOCKED — awaiting user approval.

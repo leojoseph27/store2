@@ -401,6 +401,17 @@ export const api = {
       body: JSON.stringify({ notes }),
     }).then(handle)
   },
+  inspectReturn(
+    id: string,
+    disposition: 'restock' | 'damaged' | 'scrap' | 'vendor_return',
+    notes?: string,
+  ): Promise<unknown> {
+    return fetch(`/api/returns/${id}/inspect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ disposition, notes }),
+    }).then(handle)
+  },
 
   // ----- refunds -----
   listRefunds(params?: {
