@@ -149,7 +149,9 @@ interface CustomerOrder {
 
 interface Customer {
   id: string
-  name: string
+  name?: string | null
+  firstName?: string
+  lastName?: string
   email?: string | null
   phone?: string | null
   totalOrders: number
@@ -472,18 +474,29 @@ function AuditRow({
   )
 }
 
-// Resolve the best display name for a return/refund record. Prefers the flat
-// `customerName` convenience field added by the serializer, then falls back
-// to first+last from the nested customer object, then "—".
+// Resolve the best display name for a customer, return, or refund record.
+// Priority: flat `customerName` → flat `name` → `firstName + lastName` →
+// nested `customer.firstName + lastName` → email → "—".
 function customerDisplayName(rec: {
   customerName?: string | null
-  customer?: { firstName: string; lastName: string } | null
+  name?: string | null
+  firstName?: string
+  lastName?: string
+  email?: string | null
+  customer?: { firstName: string; lastName: string; name?: string | null } | null
 }): string {
   if (rec.customerName && rec.customerName.trim()) return rec.customerName
+  if (rec.name && rec.name.trim()) return rec.name
+  if (rec.firstName || rec.lastName) {
+    const full = `${rec.firstName ?? ''} ${rec.lastName ?? ''}`.trim()
+    if (full) return full
+  }
   if (rec.customer) {
+    if (rec.customer.name && rec.customer.name.trim()) return rec.customer.name
     const full = `${rec.customer.firstName ?? ''} ${rec.customer.lastName ?? ''}`.trim()
     if (full) return full
   }
+  if (rec.email) return rec.email
   return '—'
 }
 
@@ -1292,7 +1305,7 @@ function CustomersTab() {
                     const RiskIcon = R.icon
                     return (
                       <TableRow key={c.id}>
-                        <TableCell className="font-medium">{c.name}</TableCell>
+                        <TableCell className="font-medium">{customerDisplayName(c)}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">
                           {c.email || '—'}
                         </TableCell>
@@ -1408,7 +1421,7 @@ function CustomerOrdersDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Users className="h-5 w-5 text-muted-foreground" />
-            {customer?.name}
+            {customer ? customerDisplayName(customer) : '…'}
           </DialogTitle>
           <DialogDescription>Customer order history and risk profile.</DialogDescription>
         </DialogHeader>
@@ -1591,7 +1604,7 @@ function SetRiskDialog({
         const j = await res.json().catch(() => ({}))
         throw new Error(j?.error || `Save failed (${res.status})`)
       }
-      toast.success(`Customer updated — ${customer.name}`)
+      toast.success(`Customer updated — ${customerDisplayName(customer)}`)
       onSaved({
         id: customer.id,
         riskLevel,
@@ -1617,7 +1630,7 @@ function SetRiskDialog({
             Set risk level
           </DialogTitle>
           <DialogDescription>
-            Update the risk profile for <strong>{customer?.name}</strong>.
+            Update the risk profile for <strong>{customer ? customerDisplayName(customer) : '…'}</strong>.
           </DialogDescription>
         </DialogHeader>
 
