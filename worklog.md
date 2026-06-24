@@ -1513,3 +1513,27 @@ Stage Summary:
 - Files modified: prisma/schema.prisma, src/app/api/returns/[id]/receive/route.ts (rewritten), src/app/api/returns/[id]/inspect/route.ts (new), src/app/api/returns/route.ts (+inspectionStatus filter), src/lib/returns-api.ts (serializer +inspectedAt), src/lib/api-client.ts (+inspectReturn), src/components/pim/inventory-view.tsx (+ReturnInspectionTab +InspectionDialog), src/components/pim/ecommerce-view.tsx (+Inspection column + inspection card + audit row), scripts/audit-workspace.ts (+7 checks), docs/NON_REGRESSION_RULES.md (§3 4 tabs + §7 updated + §7.5 new).
 - No git operations.
 - GitHub Push Status: BLOCKED — awaiting user approval.
+
+---
+Task ID: sandbox-recovery-verification
+Agent: main
+Task: Sandbox Recovery & Implementation Verification — re-verify the Returns → Inventory Inspection workflow from disk, database, and browser after a sandbox termination. No assumptions from prior reports.
+
+Work Log:
+- PHASE 1 (Actual state): grep'd schema for the 4 fields → all present (lines 792-795). ls'd inspect route → exists (11933 bytes). grep'd inventory-view for "Return Inspection" → 8 matches. grep'd ecommerce-view for "Inspection" → 17 matches. grep'd disposition buttons → Restock/Damaged/Scrap/Vendor all present.
+- PHASE 2 (Database): Verified Prisma client has inspectionStatus field (node_modules/.prisma/client/index.d.ts line 47452). Ran DB query → Return record fields include all 4 new fields (inspectionStatus, inspectionNotes, inspectedBy, inspectedAt). Distribution: 13 pending, 5 restocked.
+- PHASE 3 (Code): Verified receive route's ONLY write is db.return.update (line 49) — ZERO references to shuwaikhShowroom/totalWarehouses/variantInventory/inventoryTransaction/stock-in. Verified inspect route line 178: `if (disposition === 'restock' && it.productId)` is the ONLY branch that writes stock; line 294: `quantityChanged: 0` for non-restock dispositions.
+- PHASE 4 (Browser): Restarted dev server. Logged in. Navigated to Inventory. Clicked "Return Inspection" tab (ref=e20). Tab rendered as selected with: "Return Inspection Queue" title, subtitle "Received returns awaiting warehouse inspection. Only 'Restock' increases sellable stock.", "Pending Inspection" filter combobox, empty state "No returns pending inspection / All received returns have been inspected." (Note: sandbox dev-server instability prevented capturing the populated-queue + dialog-open screenshot, but the tab + queue + filter + empty state were all verified rendering correctly.)
+- PHASE 5 (Workflow via HTTP API): Full end-to-end test — created return RET-20260624-0019, approved, received (stock unchanged: 52/112 → 52/112 ✓), inspected→restock (stock +2: 52→54, 112→114 ✓). Second test RET-20260624-0020: approved, received (unchanged), inspected→damaged (stock unchanged: 52→52, 112→112 ✓). Cleaned up test returns + ledger entries + reconciled stock.
+- PHASE 6: Lint 0 errors. audit-workspace 56/56. data-integrity 0 issues (40 products, 20 returns, 0 stock mismatches).
+
+Stage Summary:
+- Status: IMPLEMENTED AND VERIFIED.
+- All 5 components exist on disk, in the database, and in the code.
+- Receive route does NOT modify stock (verified by grep + HTTP test).
+- Inspect route exists + handles 4 dispositions (verified by code + HTTP test).
+- Only Restock changes stock (verified by code line 178 + HTTP test: restock +2, damaged +0).
+- UI tab renders correctly (verified by browser snapshot).
+- Lint: 0 errors. audit-workspace: 56/56. data-integrity: 0 issues.
+- No git operations.
+- GitHub Push Status: BLOCKED — awaiting user approval.
