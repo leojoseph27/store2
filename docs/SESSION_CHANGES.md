@@ -79,3 +79,34 @@
 - data-integrity: ✅ PASS (0 issues)
 - API: ✅ No order returns partially_paid or partial
 - Browser: ✅ Orders tab shows only Unpaid(6), Paid(36), Refunded(8) — no Partially Paid
+
+---
+
+## Date: 2026-06-24 (Task 3)
+
+## Task: Invoice Status Audit — Verify no partial references remain
+
+### Files Modified
+- None (no code changes needed — previous cleanup already removed all partial references)
+
+### Audit Results
+- **Database**: 3 distinct invoice statuses found: `issued` (9), `paid` (22), `refunded` (5). Zero `partial` references.
+- **Invoice API routes**: No `partial` references found
+- **Invoice serializers**: No `partial` references found  
+- **Invoice types**: No `partial` references found
+- **Invoice UI**: No `partial` references found
+- **Seed scripts**: No `partial` references found
+- **Remaining `partial` in codebase**: Only in hidden ERP code (purchase-orders `partially-received` status + inventory dashboard PO count) — NOT invoice-related, NOT in UI
+
+### Invoice Status Flow Verified
+- Paid order → Invoice created (status: issued/paid) ✅
+- Refunded order → Invoice exists (status: refunded) ✅
+- Unpaid order → Invoice creation allowed (shipped orders can be invoiced regardless of payment) ✅
+
+### Regression Risk
+- **NONE** — No code was modified. This was a verification-only audit.
+
+### Test Results
+- Lint: ✅ PASS (0 errors)
+- API: ✅ No invoice returns partial status
+- DB: ✅ 0 invoices with partial status
