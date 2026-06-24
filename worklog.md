@@ -1537,3 +1537,28 @@ Stage Summary:
 - Lint: 0 errors. audit-workspace: 56/56. data-integrity: 0 issues.
 - No git operations.
 - GitHub Push Status: BLOCKED — awaiting user approval.
+
+---
+Task ID: chunk-load-502-rsc-fix
+Agent: main
+Task: Debug "502 Bad Gateway on chunks + ChunkLoadError + Failed to fetch RSC payload" — find root cause and fix permanently.
+
+Work Log:
+- PHASE 1 (Build): Ran `bun run build` → "Compiled successfully in 9.6s", exit 0, all 51 pages generated. Build is NOT the problem — source code is valid.
+- PHASE 2 (TypeScript): Ran `bunx tsc --noEmit` → 113 errors across ~30 files (mostly in scripts/, examples/, skills/, and some src/ type mismatches). These are real type issues but do NOT block Turbopack (next.config.ts has `typescript.ignoreBuildErrors: true`). NOT the cause of 502/chunk errors.
+- PHASE 3 (Radix audit): All 6 @radix-ui packages installed (react-dialog/dropdown-menu/select/tabs/popover/tooltip). Imports use correct `import * as XPrimitive from "@radix-ui/react-X"` syntax. No broken exports. No server-component usage.
+- PHASE 4 (Client audit): grep'd all files using useState/useEffect/useRouter — every file has 'use client'. Zero violations.
+- PHASE 5 (App router): page.tsx='use client', layout.tsx=server (metadata only), login/page.tsx='use client'. No boundary issues.
+- PHASE 6 (Turbopack): Deleted .next + node_modules/.cache. Verified single React 19.2.3, single Next 16.1.3, no duplicate Radix. Fresh server started clean.
+- PHASE 7 (Runtime — KEY FINDING): Tested all 34 chunks individually via curl → ALL returned 200 (including Radix chunk, src_app_page_tsx chunk, ecommerce-view chunk, inventory-view chunk). The "502" errors were NOT compilation failures. Root cause: dev.log showed "Cross origin request detected from preview-chat-*.space-z.ai to /_next/* resource" warning. The browser accesses the app via the space-z.ai preview proxy (cross-origin), but next.config.ts had NO `allowedDevOrigins` config. Next.js 16 Turbopack rejects cross-origin RSC payload fetches + chunk requests without this config → "Failed to fetch RSC payload" + ChunkLoadError + 502 on chunks.
+- FIX: Added `allowedDevOrigins: ["*.space-z.ai", "*.z.ai", "localhost", "127.0.0.1"]` to next.config.ts.
+- VERIFICATION: Restarted dev server with config change. Browser test: login page loaded, login succeeded, main app rendered (Dashboard/Products/Inventory/Ecommerce all visible), navigated to Inventory → Return Inspection tab (queue rendered). ZERO console errors — no RSC payload errors, no chunk errors, no 502s. Screenshot captured at /tmp/app-loaded.png.
+- Build: ✓ Compiled successfully. Lint: 0 errors.
+
+Stage Summary:
+- Root cause: missing `allowedDevOrigins` in next.config.ts — Next.js 16 Turbopack blocks cross-origin dev requests (RSC payloads + chunks) from the sandbox preview proxy domain.
+- Why it caused 502 chunks: Turbopack's dev middleware rejects requests from non-allowed origins, returning 502/500 on /_next/static/chunks/* and failing RSC payload fetches.
+- Fix: added `allowedDevOrigins: ["*.space-z.ai", "*.z.ai", "localhost", "127.0.0.1"]` to next.config.ts.
+- Files modified: next.config.ts (1 file, +6 lines).
+- Evidence: build succeeds (exit 0), all 34 chunks return 200, browser loads app with zero console errors, Return Inspection tab renders.
+- GitHub Push Status: BLOCKED — awaiting user approval.
