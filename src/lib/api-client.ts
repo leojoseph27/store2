@@ -413,6 +413,35 @@ export const api = {
     }).then(handle)
   },
 
+  // ----- recently viewed -----
+  recordView(customerId: string, productId: string): Promise<{ success: boolean; id: string }> {
+    return fetch('/api/recently-viewed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customerId, productId }),
+    }).then(handle)
+  },
+  listRecentlyViewed(customerId: string, params?: { limit?: number; page?: number }): Promise<{ data: unknown[]; total: number; page: number; limit: number }> {
+    const q = new URLSearchParams({ customerId: customerId, ...(params?.limit ? { limit: String(params.limit) } : {}), ...(params?.page ? { page: String(params.page) } : {}) }).toString()
+    return fetch(`/api/recently-viewed?${q}`).then(handle)
+  },
+
+  // ----- wishlist -----
+  toggleWishlist(customerId: string, productId: string): Promise<{ wishlisted: boolean; id: string | null }> {
+    return fetch('/api/wishlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customerId, productId }),
+    }).then(handle)
+  },
+  listWishlist(customerId: string, params?: { limit?: number; page?: number }): Promise<{ data: unknown[]; total: number; page: number; limit: number }> {
+    const q = new URLSearchParams({ customerId: customerId, ...(params?.limit ? { limit: String(params.limit) } : {}), ...(params?.page ? { page: String(params.page) } : {}) }).toString()
+    return fetch(`/api/wishlist?${q}`).then(handle)
+  },
+  removeWishlistItem(id: string): Promise<{ success: boolean }> {
+    return fetch(`/api/wishlist/${id}`, { method: 'DELETE' }).then(handle)
+  },
+
   // ----- refunds -----
   listRefunds(params?: {
     status?: string

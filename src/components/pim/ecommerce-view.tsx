@@ -26,6 +26,7 @@ import {
   Check,
   X,
   Wallet,
+  Heart,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { formatPrice, formatDate, formatRelative } from '@/lib/format'
@@ -578,6 +579,58 @@ export function EcommerceView() {
 }
 
 // ---------------------------------------------------------------------------
+// Customer Activity types (Wishlist + Recently Viewed)
+// ---------------------------------------------------------------------------
+interface WishlistProduct {
+  id: string
+  productName: string
+  slug?: string | null
+  price?: number | null
+  totalWarehouses?: number | null
+  lowStockThreshold?: number | null
+  primaryImageUrl?: string | null
+  isVisible?: boolean
+  isDiscontinued?: boolean
+  status?: string
+  department?: { name: string } | null
+  category?: { name: string } | null
+}
+interface WishlistEntry {
+  id: string
+  customerId: string
+  productId: string
+  createdAt: string
+  product?: WishlistProduct | null
+}
+interface RecentlyViewedEntry {
+  id: string
+  customerId: string
+  productId: string
+  viewedAt: string
+  product?: WishlistProduct | null
+}
+
+// Customer activity analytics (from /api/ecommerce/stats → customerActivity)
+interface CustomerActivityProduct {
+  productId: string
+  productName: string
+  primaryImageUrl?: string | null
+  price?: number | null
+  stock: number
+  viewCount?: number
+  wishlistCount?: number
+}
+interface CustomerActivityStats {
+  mostViewedProducts: CustomerActivityProduct[]
+  mostWishlistedProducts: CustomerActivityProduct[]
+  viewedToday: number
+  wishlistGrowthThisWeek: number
+  totalWishlistItems: number
+  avgWishlistSize: number
+  customersWithWishlists: number
+}
+
+// ---------------------------------------------------------------------------
 // Orders tab
 // ---------------------------------------------------------------------------
 
@@ -599,6 +652,7 @@ const FILTER_CHIPS: { id: OrdersFilter; label: string }[] = [
 
 function OrdersTab() {
   const [stats, setStats] = useState<OrderStats | null>(null)
+  const [customerActivity, setCustomerActivity] = useState<CustomerActivityStats | null>(null)
   const [orders, setOrders] = useState<Order[]>([])
   const [searchInput, setSearchInput] = useState('')
   const [loadingStats, setLoadingStats] = useState(true)
@@ -613,6 +667,7 @@ function OrdersTab() {
       if (!res.ok) throw new Error(`Stats failed (${res.status})`)
       const data = (await res.json()) as OrderStats & {
         statusBreakdown?: Record<string, number>
+        customerActivity?: CustomerActivityStats
       }
       // The API returns counts nested under statusBreakdown; map them to the
       // flat shape the stat cards expect.  Falls back gracefully if absent.
@@ -626,6 +681,7 @@ function OrdersTab() {
         cancelled: sb.cancelled ?? data.cancelled ?? 0,
         totalRevenue: data.totalRevenue ?? 0,
       })
+      setCustomerActivity(data.customerActivity ?? null)
     } catch {
       // Stats endpoint may be absent; fall back to deriving from the orders list.
       setStats(null)
@@ -783,6 +839,100 @@ function OrdersTab() {
           />
         ))}
       </div>
+
+      {/* Customer Activity Analytics */}
+      {customerActivity && (customerActivity.mostViewedProducts.length > 0 || customerActivity.mostWishlistedProducts.length > 0) && (
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {/* Most Viewed */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <Eye className="h-4 w-4 text-sky-500" />
+                Most Viewed Products
+                <Badge variant="outline" className="ml-auto text-[10px]">{customerActivity.viewedToday} today</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {customerActivity.mostViewedProducts.length === 0 ? (
+                <p className="p-4 text-xs text-muted-foreground">No views recorded yet.</p>
+              ) : (
+                <div className="max-h-64 overflow-y-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Product</TableHead>
+                        <TableHead className="text-right">Views</TableHead>
+                        <TableHead className="text-right">Price</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {customerActivity.mostViewedProducts.slice(0, 20).map((p) => (
+                        <TableRow key={p.productId}>
+                          <TableCell className="text-sm">{p.productName}</TableCell>
+                          <TableCell className="text-right font-medium tabular-nums">{p.viewCount}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatPrice(p.price ?? null)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Most Wishlisted */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <Heart className="h-4 w-4 text-rose-500" />
+                Most Wishlisted Products
+                <Badge variant="outline" className="ml-auto text-[10px]">+{customerActivity.wishlistGrowthThisWeek} this week</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {customerActivity.mostWishlistedProducts.length === 0 ? (
+                <p className="p-4 text-xs text-muted-foreground">No wishlist items yet.</p>
+              ) : (
+                <div className="max-h-64 overflow-y-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Product</TableHead>
+                        <TableHead className="text-right">Wishlists</TableHead>
+                        <TableHead className="text-right">Price</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {customerActivity.mostWishlistedProducts.slice(0, 20).map((p) => (
+                        <TableRow key={p.productId}>
+                          <TableCell className="text-sm">{p.productName}</TableCell>
+                          <TableCell className="text-right font-medium tabular-nums">{p.wishlistCount}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatPrice(p.price ?? null)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Activity summary */}
+          <Card className="lg:col-span-2">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">Customer Activity Summary</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <SummaryBox label="Views Today" value={String(customerActivity.viewedToday)} />
+                <SummaryBox label="Wishlist Growth (7d)" value={`+${customerActivity.wishlistGrowthThisWeek}`} />
+                <SummaryBox label="Total Wishlist Items" value={String(customerActivity.totalWishlistItems)} />
+                <SummaryBox label="Avg Wishlist Size" value={String(customerActivity.avgWishlistSize)} />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Search + Filter chips */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1556,10 +1706,123 @@ function CustomerOrdersDialog({
                 </Table>
               </div>
             </div>
+
+            {/* Wishlist + Recently Viewed */}
+            <CustomerActivitySection customerId={c.id} />
           </div>
         ) : null}
       </DialogContent>
     </Dialog>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Customer Activity: Wishlist + Recently Viewed (shown inside customer dialog)
+// ---------------------------------------------------------------------------
+function CustomerActivitySection({ customerId }: { customerId: string }) {
+  const [wishlist, setWishlist] = useState<WishlistEntry[]>([])
+  const [recentlyViewed, setRecentlyViewed] = useState<RecentlyViewedEntry[]>([])
+  const [loading, setLoading] = useState(true)
+  const [removing, setRemoving] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    Promise.all([
+      api.listWishlist(customerId, { limit: 50 }).catch(() => ({ data: [], total: 0, page: 1, limit: 50 })),
+      api.listRecentlyViewed(customerId, { limit: 20 }).catch(() => ({ data: [], total: 0, page: 1, limit: 20 })),
+    ]).then(([wl, rv]) => {
+      if (cancelled) return
+      setWishlist((wl.data as unknown as WishlistEntry[]) ?? [])
+      setRecentlyViewed((rv.data as unknown as RecentlyViewedEntry[]) ?? [])
+    }).finally(() => {
+      if (!cancelled) setLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [customerId])
+
+  const handleRemoveWishlist = useCallback(async (itemId: string) => {
+    setRemoving(itemId)
+    try {
+      await api.removeWishlistItem(itemId)
+      setWishlist((prev) => prev.filter((w) => w.id !== itemId))
+      toast.success('Removed from wishlist')
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Failed to remove')
+    } finally {
+      setRemoving(null)
+    }
+  }, [])
+
+  if (loading) {
+    return (
+      <div className="space-y-2">
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-20 w-full" />
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Wishlist */}
+      <div>
+        <h4 className="mb-2 flex items-center gap-2 text-sm font-medium">
+          <Heart className="h-4 w-4 text-rose-500" />
+          Wishlist ({wishlist.length})
+        </h4>
+        {wishlist.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No wishlist items.</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+            {wishlist.map((w) => (
+              <div key={w.id} className="rounded-md border p-2">
+                <div className="mb-1 flex items-start justify-between gap-1">
+                  <p className="line-clamp-2 text-xs font-medium">{w.product?.productName ?? 'Unknown'}</p>
+                  <button
+                    onClick={() => handleRemoveWishlist(w.id)}
+                    disabled={removing === w.id}
+                    className="shrink-0 text-rose-500 hover:text-rose-700 disabled:opacity-50"
+                    title="Remove from wishlist"
+                  >
+                    {removing === w.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold tabular-nums">{formatPrice(w.product?.price ?? null)}</span>
+                  <Badge variant="outline" className={cn('text-[10px]', (w.product?.totalWarehouses ?? 0) > 0 ? 'border-emerald-200 text-emerald-700' : 'border-rose-200 text-rose-700')}>
+                    {(w.product?.totalWarehouses ?? 0) > 0 ? 'In Stock' : 'Out'}
+                  </Badge>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Recently Viewed */}
+      <div>
+        <h4 className="mb-2 flex items-center gap-2 text-sm font-medium">
+          <Eye className="h-4 w-4 text-sky-500" />
+          Recently Viewed ({recentlyViewed.length})
+        </h4>
+        {recentlyViewed.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No recently viewed products.</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+            {recentlyViewed.map((rv) => (
+              <div key={rv.id} className="rounded-md border p-2">
+                <p className="line-clamp-2 text-xs font-medium">{rv.product?.productName ?? 'Unknown'}</p>
+                <div className="mt-1 flex items-center justify-between">
+                  <span className="text-xs font-semibold tabular-nums">{formatPrice(rv.product?.price ?? null)}</span>
+                  <span className="text-[10px] text-muted-foreground">{formatRelative(rv.viewedAt)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 

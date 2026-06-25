@@ -122,6 +122,8 @@ model Product {
   purchaseOrderItems    PurchaseOrderItem[]
   orderItems            OrderItem[]
   returnItems           ReturnItem[]
+  recentlyViewed        RecentlyViewedProduct[]
+  wishlistItems         WishlistItem[]
 
   @@index([productName])
   @@index([ndNumber])
@@ -669,6 +671,8 @@ model Customer {
   orders  Order[]
   returns Return[]
   refunds Refund[]
+  recentlyViewed RecentlyViewedProduct[]
+  wishlist       WishlistItem[]
 
   @@index([email])
   @@index([normalizedPhone])
@@ -865,4 +869,39 @@ model Refund {
   @@index([customerId])
   @@index([status])
   @@index([refundNumber])
+}
+
+// ===========================================================================
+// Customer Activity: Recently Viewed Products & Wishlist
+// ===========================================================================
+// These models track customer browsing behaviour for the ecommerce storefront.
+// They belong to the Ecommerce module (customer behaviour), NOT the PIM
+// (which manages products and inventory).
+
+model RecentlyViewedProduct {
+  id         String   @id @default(cuid())
+  customerId String
+  productId  String
+  viewedAt   DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, productId])
+  @@index([customerId, viewedAt])
+  @@index([productId])
+}
+
+model WishlistItem {
+  id         String   @id @default(cuid())
+  customerId String
+  productId  String
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, productId])
+  @@index([customerId])
+  @@index([productId])
 }
