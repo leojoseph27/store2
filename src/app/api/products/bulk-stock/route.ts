@@ -2,20 +2,20 @@ import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getCurrentUser } from '@/lib/auth'
 import { can } from '@/lib/rbac'
+import { recordTransaction } from '@/lib/inventory'
 
 // POST /api/products/bulk-stock
 // Body: { updates: [{ id, adjustment }] }
 //
-// Performs a bulk stock adjustment using an interactive $transaction so the
-// whole batch either commits or rolls back atomically (per-row errors are
-// collected but a hard failure mid-transaction rolls everything back).
+// Performs a bulk stock adjustment.  Each adjustment goes through
+// `recordTransaction` so that:
+//   1. An InventoryTransaction ledger row is created (immutable audit trail).
+//   2. VariantInventory is updated (the variant-based stock-on-hand).
+//   3. Product.shuwaikhShowroom / shuwaikhBasement / totalWarehouses are
+//      synced (the denormalized columns read by the PIM UI + public API).
 //
-// For each update:
-//   1. Read the current product.
-//   2. Compute newStock = totalWarehouses + adjustment.
-//   3. Validate newStock >= 0.
-//   4. Apply the adjustment to shuwaikhShowroom (the primary stock column)
-//      and recompute totalWarehouses = showroom + basement.
+// All three storage locations stay consistent.  The ledger records who made
+// the change, when, why, and the before/after quantities.
 //
 // Requires the products.edit permission.
 export async function POST(req: NextRequest) {
@@ -58,43 +58,60 @@ export async function POST(req: NextRequest) {
     sanitized.push({ id: u.id, adjustment: adj })
   }
 
+  // Resolve the Showroom warehouse (Quick Stock Update always adjusts showroom).
+  const showroomWh = await db.warehouse.findFirst({ where: { code: 'SHOWROOM' } })
+  if (!showroomWh) {
+    return NextResponse.json(
+      { error: 'Showroom warehouse not configured' },
+      { status: 500 },
+    )
+  }
+
   const errors: { id: string; error: string }[] = []
   let updated = 0
+  const ledgerIds: string[] = []
 
-  await db.$transaction(async (tx) => {
-    for (const { id, adjustment } of sanitized) {
-      const product = await tx.product.findUnique({
-        where: { id },
-        select: { id: true, shuwaikhShowroom: true, shuwaikhBasement: true, totalWarehouses: true, productName: true },
-      })
-      if (!product) {
-        errors.push({ id, error: 'Product not found' })
-        continue
-      }
-
-      const newStock = product.totalWarehouses + adjustment
-      if (newStock < 0) {
-        errors.push({
-          id,
-          error: `Insufficient stock for "${product.productName}" (current ${product.totalWarehouses}, adjustment ${adjustment})`,
-        })
-        continue
-      }
-
-      // Apply the adjustment to the showroom column, then recompute the total.
-      const newShowroom = Math.max(0, product.shuwaikhShowroom + adjustment)
-      const newTotal = newShowroom + product.shuwaikhBasement
-
-      await tx.product.update({
-        where: { id },
-        data: {
-          shuwaikhShowroom: newShowroom,
-          totalWarehouses: newTotal,
-        },
-      })
-      updated++
+  for (const { id, adjustment } of sanitized) {
+    const product = await db.product.findUnique({
+      where: { id },
+      select: { id: true, totalWarehouses: true, productName: true },
+    })
+    if (!product) {
+      errors.push({ id, error: 'Product not found' })
+      continue
     }
-  })
 
-  return NextResponse.json({ updated, errors })
+    const newStock = product.totalWarehouses + adjustment
+    if (newStock < 0) {
+      errors.push({
+        id,
+        error: `Insufficient stock for "${product.productName}" (current ${product.totalWarehouses}, adjustment ${adjustment})`,
+      })
+      continue
+    }
+
+    try {
+      // Route through recordTransaction so the ledger + VariantInventory +
+      // Product columns all stay in sync.
+      const result = await recordTransaction({
+        productId: id,
+        warehouseId: showroomWh.id,
+        type: 'adjustment',
+        quantityChanged: adjustment,
+        reason: `Quick Stock Update (${adjustment > 0 ? '+' : ''}${adjustment})`,
+        referenceNumber: `QS-${Date.now()}`,
+        notes: `Bulk stock adjustment by ${currentUser.email}`,
+        user: currentUser.email,
+      })
+      ledgerIds.push(result.transactionId)
+      updated++
+    } catch (err) {
+      errors.push({
+        id,
+        error: err instanceof Error ? err.message : 'Failed to update stock',
+      })
+    }
+  }
+
+  return NextResponse.json({ updated, errors, ledgerIds })
 }

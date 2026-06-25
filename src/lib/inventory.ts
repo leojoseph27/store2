@@ -123,6 +123,38 @@ export async function recordTransaction(
     })
   }
 
+  // Sync the denormalized Product columns so the PIM UI + public API stay
+  // consistent with VariantInventory.  The warehouse code determines which
+  // Product column to update (SHOWROOM → shuwaikhShowroom, BASEMENT →
+  // shuwaikhBasement).  totalWarehouses is always recomputed as the sum.
+  const warehouse = await db.warehouse.findUnique({
+    where: { id: input.warehouseId },
+    select: { code: true },
+  })
+  if (warehouse) {
+    const product = await db.product.findUnique({
+      where: { id: input.productId },
+      select: { shuwaikhShowroom: true, shuwaikhBasement: true },
+    })
+    if (product) {
+      let newShowroom = product.shuwaikhShowroom
+      let newBasement = product.shuwaikhBasement
+      if (warehouse.code === 'SHOWROOM') {
+        newShowroom = quantityAfter
+      } else if (warehouse.code === 'BASEMENT') {
+        newBasement = quantityAfter
+      }
+      await db.product.update({
+        where: { id: input.productId },
+        data: {
+          shuwaikhShowroom: newShowroom,
+          shuwaikhBasement: newBasement,
+          totalWarehouses: newShowroom + newBasement,
+        },
+      })
+    }
+  }
+
   return {
     transactionId: tx.id,
     quantityBefore,
